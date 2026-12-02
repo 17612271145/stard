@@ -1,60 +1,92 @@
 <script setup lang="ts">
-import { currentProvider } from '../stores/model'
-// 流式传输页面：逻辑待补充
+import { ref } from 'vue';
+const question = ref('讲一个关于中国龙的故事');
+const content = ref('');
+const stream = ref(true);
+const update = async () => {
+  if(!question) return;
+  content.value = "思考中...";
+  const endpoint = 'https://api.deepseek.com/chat/completions';
+  const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${import.meta.env.VITE_DEEPSEEK_API_KEY}`
+  };
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: headers,
+    body: JSON.stringify({
+      model: 'deepseek-chat',
+      messages: [{ role: 'user', content: question.value }],
+      stream: stream.value,
+    })
+  });
+  if(stream.value) {
+    content.value = '';
+    const reader = response.body?.getReader();
+    const decoder = new TextDecoder();
+    let done = false;
+    let buffer = '';
+    while (!done) {
+      const { value, done: doneReading } = await (reader?.read() as Promise<{ value: any; done: boolean }>);
+      done = doneReading;
+      const chunkValue = buffer + decoder.decode(value);
+      buffer = '';
+      const lines = chunkValue.split('\n').filter((line) => line.startsWith('data: '));
+      for (const line of lines) {
+        const incoming = line.slice(6);
+        if(incoming === '[DONE]') {
+          done = true;
+          break;
+        }
+        try {
+          const data = JSON.parse(incoming);
+          const delta = data.choices[0].delta.content;
+          if(delta) content.value += delta;
+        } catch(ex) {
+          buffer += `data: ${incoming}`;
+        }
+      }
+    }
+  } else {
+    const data = await response.json();
+    content.value = data.choices[0].message.content;
+  }
+}
 </script>
 
 <template>
-  <main class="stream">
-    <h1>流式传输</h1>
-
-    <el-alert
-      title="页面逻辑待补充"
-      description="逐字输出、边生成边显示的逻辑将在后续接入"
-      type="info"
-      :closable="false"
-      show-icon
-    />
-
-    <el-card shadow="never" class="current-model">
-      <div class="model-row">
-        当前模型
-        <el-tag effect="plain" type="primary">{{ currentProvider.name }}</el-tag>
-        <code>{{ currentProvider.model || '未设置' }}</code>
-      </div>
-    </el-card>
-  </main>
+   <div class="container">
+    <div>
+      <label>输入：</label><input class="input" v-model="question" />
+      <button @click="update">提交</button>
+    </div>
+    <div class="output">
+      <div><label>Streaming</label><input type="checkbox" v-model="stream"/></div>
+      <div>{{ content }}</div>
+    </div>
+  </div>
 </template>
 
 <style scoped>
-.stream {
-  max-width: 760px;
-  margin: 0;
-  padding: 0;
-}
-
-h1 {
-  font-size: 22px;
-  font-weight: 600;
-  margin-bottom: 16px;
-}
-
-.current-model {
-  margin-top: 20px;
-  border-radius: 10px;
-}
-
-.model-row {
+.container {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  color: var(--color-text);
+  flex-direction: column;
+  align-items: start;
+  justify-content: start;
+  height: 100vh;
+  font-size: .85rem;
 }
-
-.model-row code {
-  padding: 2px 6px;
-  color: #c7254e;
-  background: #f9f2f4;
-  border-radius: 4px;
+.input {
+  width: 200px;
+}
+.output {
+  margin-top: 10px;
+  min-height: 300px;
+  width: 100%;
+  text-align: left;
+}
+button {
+  padding: 0 10px;
+  margin-left: 6px;
 }
 </style>
