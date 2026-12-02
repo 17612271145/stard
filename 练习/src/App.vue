@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { Expand, Fold, Search } from '@element-plus/icons-vue'
+import { hasApiKey } from './api/llm'
+import {
+  allProviders,
+  currentProvider,
+  currentProviderId,
+  openProviderConfig,
+  setProviderId,
+} from './stores/model'
+import ModelConfigDialog from './components/ModelConfigDialog.vue'
 
 const route = useRoute()
 const sidebarOpen = ref(false)
@@ -28,25 +38,29 @@ const filteredMenus = computed(() => {
 })
 
 const pageTitle = computed(() => (route.meta.title as string) || '首页概览')
+
+const selectedProvider = computed({
+  get: () => currentProviderId.value,
+  set: (id: string) => setProviderId(id),
+})
 </script>
 
 <template>
   <div class="layout">
     <!-- 左侧菜单 -->
-    <aside class="sidebar" :class="{ open: sidebarOpen }">
+    <aside class="sidebar" :class="{ open: sidebarOpen, collapsed: collapsed }">
       <div class="brand">
         <span class="brand-mark">AI</span>
-        <span class="brand-name">智能体应用实验台</span>
+        <span class="brand-name">应用智能体开发</span>
       </div>
 
       <div class="course">
-        <h2 class="course-title">对话能力实践</h2>
+        <h2 class="course-title">智能体开发实践</h2>
         <p class="course-sub">周亮 · 上海东普科技 高级前端研发 · 12年前端研发经验</p>
       </div>
 
       <div class="search">
-        <input v-model="keyword" class="search-input" placeholder="搜索菜单内容" />
-        <span class="search-icon">⌕</span>
+        <el-input v-model="keyword" placeholder="搜索菜单内容" clearable :prefix-icon="Search" />
       </div>
 
       <p class="section-label">目录</p>
@@ -72,12 +86,43 @@ const pageTitle = computed(() => (route.meta.title as string) || '首页概览')
     </aside>
 
     <!-- 右侧内容 -->
-    <div class="content">
+    <div class="content" :class="{ collapsed: collapsed }">
       <header class="topbar">
-        <button class="menu-toggle" aria-label="切换菜单" @click="sidebarOpen = !sidebarOpen">
-          ☰
-        </button>
+        <el-button
+          class="menu-toggle"
+          text
+          :icon="collapsed ? Expand : Fold"
+          aria-label="折叠或展开左侧菜单"
+          :aria-expanded="!collapsed"
+          @click="toggleSidebar"
+        />
         <span class="topbar-title">{{ pageTitle }}</span>
+
+        <div class="topbar-right">
+          <el-tooltip content="点击配置当前模型" placement="bottom">
+            <el-tag
+              class="key-status"
+              :type="hasApiKey(currentProvider) ? 'success' : 'danger'"
+              size="small"
+              effect="plain"
+              round
+              @click="openProviderConfig(currentProviderId)"
+            >
+              {{ hasApiKey(currentProvider) ? '已配置' : '未配置' }}
+            </el-tag>
+          </el-tooltip>
+          <label class="model-picker">
+            <span>模型</span>
+            <el-select v-model="selectedProvider" class="model-select" placeholder="选择模型">
+              <el-option
+                v-for="item in allProviders"
+                :key="item.id"
+                :label="item.name"
+                :value="item.id"
+              />
+            </el-select>
+          </label>
+        </div>
       </header>
 
       <main class="page">
@@ -86,6 +131,9 @@ const pageTitle = computed(() => (route.meta.title as string) || '首页概览')
     </div>
 
     <div v-if="sidebarOpen" class="overlay" @click="sidebarOpen = false" />
+
+    <!-- 全局模型配置弹窗 -->
+    <ModelConfigDialog />
   </div>
 </template>
 
@@ -93,6 +141,16 @@ const pageTitle = computed(() => (route.meta.title as string) || '首页概览')
 body {
   background: #fff;
   color: #2c3e50;
+}
+
+/* 左侧菜单折叠后，右侧内容铺满整个可用宽度 */
+.content.collapsed .page {
+  max-width: none;
+}
+
+.content.collapsed .chat-page,
+.content.collapsed .stream {
+  max-width: none;
 }
 </style>
 
@@ -115,14 +173,20 @@ body {
   background: #fff;
   border-right: 1px solid #e8eaed;
   overflow-y: auto;
+  transition: transform 0.25s;
+}
+
+.sidebar.collapsed {
+  transform: translateX(-100%);
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 18px 20px;
-  border-bottom: 1px solid #f0f1f3;
+  height: 56px;
+  padding: 0 20px;
+  border-bottom: 1px solid #e8eaed;
 }
 
 .brand-mark {
@@ -163,29 +227,15 @@ body {
   margin: 0 20px 24px;
 }
 
-.search-input {
-  width: 100%;
-  padding: 9px 32px 9px 12px;
-  font-size: 13px;
-  color: #2c3e50;
-  background: #f6f7f9;
-  border: 1px solid transparent;
+.search :deep(.el-input__wrapper) {
+  background: var(--color-surface-soft);
   border-radius: 8px;
-  outline: none;
+  box-shadow: none;
 }
 
-.search-input:focus {
+.search :deep(.el-input__wrapper.is-focus) {
   background: #fff;
-  border-color: #ff6a00;
-}
-
-.search-icon {
-  position: absolute;
-  right: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: #9aa3af;
-  font-size: 16px;
+  box-shadow: 0 0 0 1px var(--color-primary) inset;
 }
 
 .section-label {
@@ -280,6 +330,11 @@ body {
   flex: 1;
   min-width: 0;
   margin-left: 260px;
+  transition: margin-left 0.25s;
+}
+
+.content.collapsed {
+  margin-left: 0;
 }
 
 .topbar {
@@ -297,16 +352,39 @@ body {
 }
 
 .menu-toggle {
+  width: 32px;
+  height: 32px;
+  padding: 0;
   font-size: 18px;
-  color: #7f8c9b;
-  background: transparent;
-  border: none;
-  cursor: pointer;
+  color: var(--color-muted);
 }
 
 .topbar-title {
   font-size: 15px;
   font-weight: 600;
+}
+
+.topbar-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.key-status {
+  cursor: pointer;
+}
+
+.model-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.model-select {
+  width: 150px;
 }
 
 .page {

@@ -1,5 +1,28 @@
 @import './base.css';
 
+:root {
+  --color-primary: #ff6a00;
+  --color-primary-soft: #fff3ea;
+  --color-border: #e8eaed;
+  --color-text: #2c3e50;
+  --color-muted: #7f8c9b;
+  --color-surface-soft: #f6f7f9;
+
+  /* Element Plus 主题：与项目主色保持一致 */
+  --el-color-primary: #ff6a00;
+  --el-color-primary-light-3: #ff8c33;
+  --el-color-primary-light-5: #ffad66;
+  --el-color-primary-light-7: #ffd0a6;
+  --el-color-primary-light-8: #ffe0c4;
+  --el-color-primary-light-9: #fff3ea;
+  --el-color-primary-dark-2: #cc5500;
+  --el-border-radius-base: 8px;
+  --el-border-color: #e8eaed;
+  --el-border-color-light: #e8eaed;
+  --el-text-color-primary: #2c3e50;
+  --el-text-color-regular: #5c6b7a;
+}
+
 #app {
   width: 100%;
   min-height: 100vh;

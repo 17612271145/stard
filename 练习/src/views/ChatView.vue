@@ -1,30 +1,49 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { chatWithDeepseek, type ChatMessage } from '../api/deepseek'
+import { computed, ref } from 'vue'
+import { Delete, Loading, Promotion, Setting } from '@element-plus/icons-vue'
+import { chatWithModel, hasApiKey, type ChatMessage } from '../api/llm'
+import {
+  currentProvider,
+  currentProviderId,
+  openProviderConfig,
+} from '../stores/model'
 
-const router = useRouter()
+interface Bubble {
+  id: number
+  role: 'user' | 'assistant'
+  content: string
+}
 
 const input = ref('')
-const reply = ref('')
+const messages = ref<Bubble[]>([])
 const loading = ref(false)
 const error = ref('')
+
+const configured = computed(() => hasApiKey(currentProvider.value))
+let nextId = 1
+
+function clearChat() {
+  messages.value = []
+  error.value = ''
+}
 
 async function send() {
   const content = input.value.trim()
   if (!content || loading.value) return
 
-  loading.value = true
-  reply.value = ''
   error.value = ''
+  messages.value.push({ id: nextId++, role: 'user', content })
+  input.value = ''
+  loading.value = true
 
-  const messages: ChatMessage[] = [
+  const payload: ChatMessage[] = [
     { role: 'system', content: 'You are a helpful assistant.' },
-    { role: 'user', content },
+    ...messages.value.map((item) => ({ role: item.role, content: item.content }) as ChatMessage),
   ]
 
   try {
-    reply.value = await chatWithDeepseek(messages)
+    const reply = await chatWithModel(currentProviderId.value, payload)
+    messages.value.push({ id: nextId++, role: 'assistant', content: reply })
   } catch (err) {
     error.value = err instanceof Error ? err.message : '请求失败，请稍后重试'
   } finally {
@@ -34,108 +53,220 @@ async function send() {
 </script>
 
 <template>
-  <main class="chat">
-    <div class="page-head">
-      <button class="back" @click="router.push('/')">← 返回首页</button>
-      <h1>文本传输</h1>
-    </div>
+  <div class="chat-page">
+    <!-- 当前模型信息 -->
+    <el-card shadow="never" class="model-card">
+      <template #header>
+        <div class="model-head">
+          <span class="model-name">{{ currentProvider.name }}</span>
+          <el-button size="small" text :icon="Delete" @click="clearChat">清空对话</el-button>
+        </div>
+      </template>
 
-    <div class="input-row">
-      <input
+      <el-descriptions :column="1" size="small" border class="model-meta">
+        <el-descriptions-item label="模型">{{ currentProvider.model || '未设置' }}</el-descriptions-item>
+        <el-descriptions-item label="接口">{{ currentProvider.endpoint || '未设置' }}</el-descriptions-item>
+      </el-descriptions>
+
+      <el-alert v-if="!configured" type="warning" :closable="false" show-icon class="config-hint">
+        <div class="config-hint-body">
+          <span>当前模型尚未配置接口地址、模型名与 API Key，配置会临时保存在浏览器本地。</span>
+          <el-button
+            size="small"
+            type="primary"
+            plain
+            :icon="Setting"
+            @click="openProviderConfig(currentProviderId)"
+          >
+            去配置
+          </el-button>
+        </div>
+      </el-alert>
+    </el-card>
+
+    <!-- 对话消息 -->
+    <section class="conversation">
+      <div v-if="messages.length === 0 && !loading" class="empty">
+        <el-empty description="选择顶部模型后输入问题开始对话" :image-size="60" />
+      </div>
+
+      <div v-for="item in messages" :key="item.id" class="bubble-row" :class="item.role">
+        <el-avatar
+          :size="30"
+          class="avatar"
+          :style="{ background: item.role === 'user' ? 'var(--color-primary)' : '#b0b7c3' }"
+        >
+          {{ item.role === 'user' ? '我' : 'AI' }}
+        </el-avatar>
+        <div class="bubble">{{ item.content }}</div>
+      </div>
+
+      <div v-if="loading" class="bubble-row assistant">
+        <el-avatar :size="30" class="avatar" style="background: #b0b7c3">AI</el-avatar>
+        <div class="bubble thinking">
+          <el-icon class="is-loading"><Loading /></el-icon> 思考中…
+        </div>
+      </div>
+    </section>
+
+    <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" class="error" />
+
+    <!-- 输入区 -->
+    <section class="composer">
+      <el-input
         v-model="input"
         class="input"
-        placeholder="输入你想问的问题"
+        type="textarea"
+        :rows="2"
+        resize="none"
+        placeholder="输入你想问的问题（Enter 发送，Shift + Enter 换行）"
         :disabled="loading"
-        @keyup.enter="send"
+        @keydown.enter.exact.prevent="send"
       />
-      <button class="btn" :disabled="loading || !input.trim()" @click="send">
-        {{ loading ? '请求中…' : '发送' }}
-      </button>
-    </div>
-
-    <div v-if="error" class="error">{{ error }}</div>
-
-    <div id="reply" class="reply">
-      <template v-if="loading">thinking...</template>
-      <template v-else>{{ reply }}</template>
-    </div>
-  </main>
+      <el-button
+        type="primary"
+        class="send-btn"
+        :icon="Promotion"
+        :loading="loading"
+        :disabled="!input.trim()"
+        @click="send"
+      >
+        {{ loading ? '请求中' : '发送' }}
+      </el-button>
+    </section>
+  </div>
 </template>
 
 <style scoped>
-.chat {
-  max-width: 760px;
-  margin: 0;
-  padding: 0;
+.chat-page {
+  max-width: 860px;
 }
 
-.page-head {
+.model-card {
+  border-radius: 12px;
+}
+
+.model-head {
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-bottom: 20px;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
-.back {
-  padding: 6px 12px;
+.model-name {
   font-size: 14px;
-  color: #4f6ef7;
-  background: transparent;
-  border: 1px solid #c6d0f9;
-  border-radius: 8px;
-  cursor: pointer;
+  font-weight: 600;
+  color: var(--color-primary);
 }
 
-h1 {
-  font-size: 22px;
+.model-meta {
+  margin-bottom: 4px;
 }
 
-.input-row {
+.model-meta :deep(.el-descriptions__label) {
+  width: 70px;
+}
+
+.config-hint {
+  margin-top: 16px;
+}
+
+.config-hint-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.conversation {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 280px;
+  max-height: 46vh;
+  overflow-y: auto;
+  margin: 20px 0;
+  padding: 20px;
+  background: var(--color-surface-soft);
+  border-radius: 12px;
+}
+
+.empty {
+  margin: auto;
+}
+
+.bubble-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.bubble-row.user {
+  flex-direction: row-reverse;
+}
+
+.avatar {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+}
+
+.bubble {
+  max-width: 76%;
+  padding: 10px 14px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--color-text);
+  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: 4px 12px 12px 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bubble-row.user .bubble {
+  background: var(--color-primary-soft);
+  border-color: #ffd7ba;
+  border-radius: 12px 4px 12px 12px;
+}
+
+.thinking {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-muted);
+}
+
+.error {
+  margin-bottom: 12px;
+}
+
+.composer {
   display: flex;
   gap: 12px;
+  align-items: flex-end;
 }
 
 .input {
   flex: 1;
-  padding: 10px 14px;
-  font-size: 15px;
-  border: 1px solid #dcdfe6;
-  border-radius: 8px;
-  outline: none;
 }
 
-.input:focus {
-  border-color: #4f6ef7;
+.send-btn {
+  height: 52px;
 }
 
-.btn {
-  padding: 10px 20px;
-  font-size: 15px;
-  color: #fff;
-  background: #4f6ef7;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-}
+@media (max-width: 640px) {
+  .config-hint-body {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 
-.btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.error {
-  margin-top: 12px;
-  color: #e5484d;
-  font-size: 14px;
-}
-
-.reply {
-  margin-top: 20px;
-  padding: 16px;
-  min-height: 60px;
-  background: #f5f7fa;
-  border-radius: 8px;
-  white-space: pre-wrap;
-  color: #2c3e50;
+  .bubble {
+    max-width: 88%;
+  }
 }
 </style>
