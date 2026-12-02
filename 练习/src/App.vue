@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script setup>
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { Expand, Fold, Search } from '@element-plus/icons-vue'
@@ -37,11 +37,11 @@ const filteredMenus = computed(() => {
   return key ? menus.filter((item) => item.title.includes(key) || item.desc.includes(key)) : menus
 })
 
-const pageTitle = computed(() => (route.meta.title as string) || '首页概览')
+const pageTitle = computed(() => route.meta.title || '首页概览')
 
 const selectedProvider = computed({
   get: () => currentProviderId.value,
-  set: (id: string) => setProviderId(id),
+  set: (id) => setProviderId(id),
 })
 </script>
 

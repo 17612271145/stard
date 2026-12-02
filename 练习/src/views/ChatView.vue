@@ -1,21 +1,15 @@
-<script setup lang="ts">
+<script setup>
 import { computed, ref } from 'vue'
 import { Delete, Loading, Promotion, Setting } from '@element-plus/icons-vue'
-import { chatWithModel, hasApiKey, type ChatMessage } from '../api/llm'
+import { chatWithModel, hasApiKey } from '../api/llm'
 import {
   currentProvider,
   currentProviderId,
   openProviderConfig,
 } from '../stores/model'
 
-interface Bubble {
-  id: number
-  role: 'user' | 'assistant'
-  content: string
-}
-
 const input = ref('')
-const messages = ref<Bubble[]>([])
+const messages = ref([])
 const loading = ref(false)
 const error = ref('')
 
@@ -36,9 +30,9 @@ async function send() {
   input.value = ''
   loading.value = true
 
-  const payload: ChatMessage[] = [
+  const payload = [
     { role: 'system', content: 'You are a helpful assistant.' },
-    ...messages.value.map((item) => ({ role: item.role, content: item.content }) as ChatMessage),
+    ...messages.value.map((item) => ({ role: item.role, content: item.content })),
   ]
 
   try {
@@ -58,7 +52,6 @@ async function send() {
     <el-card shadow="never" class="model-card">
       <template #header>
         <div class="model-head">
-          <span class="model-name">{{ currentProvider.name }}</span>
           <el-button size="small" text :icon="Delete" @click="clearChat">清空对话</el-button>
         </div>
       </template>
@@ -152,12 +145,6 @@ async function send() {
   justify-content: flex-end;
   gap: 12px;
   flex-wrap: wrap;
-}
-
-.model-name {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-primary);
 }
 
 .model-meta {

@@ -1,27 +1,5 @@
 import axios from 'axios'
 
-export interface ChatMessage {
-  role: 'system' | 'user' | 'assistant'
-  content: string
-}
-
-export interface ProviderConfig {
-  id: string
-  name: string
-  endpoint: string
-  model: string
-  apiKey: string
-  desc: string
-}
-
-export interface CustomSettings {
-  endpoint: string
-  model: string
-  apiKey: string
-  /** 列表/下拉里显示的标题，留空则回退到模型名称 */
-  name?: string
-}
-
 /** 前端临时配置缓存（按模型 id 存放），不写入 .env.local、不入库 */
 const SETTINGS_STORAGE_KEY = 'agent-provider-settings'
 /** 兼容旧版本单独保存的自定义配置 */
@@ -29,7 +7,7 @@ const LEGACY_CUSTOM_KEY = 'agent-custom-provider'
 /** 累加保存的自定义模型列表 */
 const CUSTOM_MODELS_KEY = 'agent-custom-models'
 
-const envKeys: Record<string, string> = {
+const envKeys = {
   deepseek: import.meta.env.VITE_DEEPSEEK_API_KEY,
   moonshot: import.meta.env.VITE_MOONSHOT_API_KEY,
   zhipu: import.meta.env.VITE_ZHIPU_API_KEY,
@@ -38,7 +16,7 @@ const envKeys: Record<string, string> = {
 }
 
 /** 内置的大模型 API（最后一项 custom 是「新增自定义」的模板入口） */
-export const builtInProviders: ProviderConfig[] = [
+export const builtInProviders = [
   {
     id: 'deepseek',
     name: 'DeepSeek',
@@ -90,13 +68,13 @@ export const builtInProviders: ProviderConfig[] = [
 ]
 
 /** 由配置弹窗累加出来的自定义模型 id */
-export function isCustomModelId(id: string): boolean {
+export function isCustomModelId(id) {
   return id.startsWith('custom-')
 }
 
-function loadCustomModels(): ProviderConfig[] {
+function loadCustomModels() {
   try {
-    const list = JSON.parse(localStorage.getItem(CUSTOM_MODELS_KEY) || '[]') as ProviderConfig[]
+    const list = JSON.parse(localStorage.getItem(CUSTOM_MODELS_KEY) || '[]')
     if (!Array.isArray(list)) return []
     return list
       .filter((item) => item && isCustomModelId(item.id))
@@ -114,15 +92,15 @@ function loadCustomModels(): ProviderConfig[] {
 }
 
 /** 全部可选模型：内置 → 累加的自定义模型 → 「自定义」新增入口 */
-export function getAllProviders(): ProviderConfig[] {
-  const template = builtInProviders.find((item) => item.id === 'custom')!
+export function getAllProviders() {
+  const template = builtInProviders.find((item) => item.id === 'custom')
   const builtIns = builtInProviders.filter((item) => item.id !== 'custom')
   // 统一走 getProvider，让标题等前端覆盖项在列表里生效
   return [...builtIns, ...loadCustomModels(), template].map((item) => getProvider(item.id))
 }
 
 /** 新增或更新一条自定义模型，返回最终的模型 id */
-export function saveCustomModel(id: string, settings: CustomSettings): string {
+export function saveCustomModel(id, settings) {
   const list = loadCustomModels()
   const name = settings.name?.trim() || settings.model.trim() || '自定义模型'
 
@@ -140,18 +118,17 @@ export function saveCustomModel(id: string, settings: CustomSettings): string {
   return id
 }
 
-export function removeCustomModel(id: string) {
+export function removeCustomModel(id) {
   const list = loadCustomModels().filter((item) => item.id !== id)
   localStorage.setItem(CUSTOM_MODELS_KEY, JSON.stringify(list))
 }
 
-const emptySettings: CustomSettings = { endpoint: '', model: '', apiKey: '' }
-type SettingsMap = Record<string, CustomSettings>
+const emptySettings = { endpoint: '', model: '', apiKey: '' }
 
-function readSettingsMap(): SettingsMap {
-  let map: SettingsMap = {}
+function readSettingsMap() {
+  let map = {}
   try {
-    map = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || '{}') as SettingsMap
+    map = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || '{}')
   } catch {
     map = {}
   }
@@ -171,12 +148,12 @@ function readSettingsMap(): SettingsMap {
 }
 
 /** 该模型是否存在前端临时配置 */
-export function hasProviderSettings(id: string): boolean {
+export function hasProviderSettings(id) {
   return Boolean(readSettingsMap()[id])
 }
 
 /** 取实际生效的配置：优先自定义模型/前端缓存，其次内置默认值 */
-export function getProviderSettings(id: string): CustomSettings {
+export function getProviderSettings(id) {
   const custom = loadCustomModels().find((item) => item.id === id)
   if (custom) {
     return {
@@ -188,7 +165,7 @@ export function getProviderSettings(id: string): CustomSettings {
   }
 
   const base = builtInProviders.find((item) => item.id === id)
-  const saved: Partial<CustomSettings> = readSettingsMap()[id] ?? {}
+  const saved = readSettingsMap()[id] ?? {}
   return {
     endpoint: saved.endpoint?.trim() || base?.endpoint || '',
     model: saved.model?.trim() || base?.model || '',
@@ -198,14 +175,14 @@ export function getProviderSettings(id: string): CustomSettings {
 }
 
 /** 临时缓存某个内置模型的配置到浏览器本地 */
-export function saveProviderSettings(id: string, settings: CustomSettings) {
+export function saveProviderSettings(id, settings) {
   const map = readSettingsMap()
   map[id] = { ...settings }
   localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(map))
 }
 
 /** 清除临时配置，恢复到内置 / .env.local 默认值 */
-export function clearProviderSettings(id: string) {
+export function clearProviderSettings(id) {
   const map = readSettingsMap()
   delete map[id]
   localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(map))
@@ -213,31 +190,31 @@ export function clearProviderSettings(id: string) {
 }
 
 // 兼容旧调用
-export function getCustomSettings(): CustomSettings {
+export function getCustomSettings() {
   return getProviderSettings('custom')
 }
 
-export function saveCustomSettings(settings: CustomSettings) {
+export function saveCustomSettings(settings) {
   saveProviderSettings('custom', settings)
 }
 
 /** 根据 id 取完整配置（含自定义模型与前端覆盖） */
-export function getProvider(id: string): ProviderConfig {
+export function getProvider(id) {
   const custom = loadCustomModels().find((item) => item.id === id)
   if (custom) return custom
 
   const base =
     builtInProviders.find((item) => item.id === id) ??
-    builtInProviders[builtInProviders.length - 1]!
+    builtInProviders[builtInProviders.length - 1]
   return { ...base, ...getProviderSettings(id) }
 }
 
-export function hasApiKey(provider: ProviderConfig): boolean {
+export function hasApiKey(provider) {
   return Boolean(provider.apiKey?.trim() && provider.endpoint?.trim() && provider.model?.trim())
 }
 
 /** 统一发起对话请求，返回助手回复文本 */
-export async function chatWithModel(providerId: string, messages: ChatMessage[]): Promise<string> {
+export async function chatWithModel(providerId, messages) {
   const provider = getProvider(providerId)
   if (!hasApiKey(provider)) {
     throw new Error(`请先在配置弹窗中设置 ${provider.name} 的接口地址、模型名和 API Key`)
@@ -255,5 +232,64 @@ export async function chatWithModel(providerId: string, messages: ChatMessage[])
     },
   )
 
-  return data.choices[0].message.content as string
+  return data.choices[0].message.content
+}
+
+/**
+ * 流式对话：逐段回调增量文本，返回完整回复。
+ * 浏览器端只能用 fetch（axios 基于 XHR，读不到响应流），无法换成 axios。
+ */
+export async function chatWithModelStream(providerId, messages, onDelta) {
+  const provider = getProvider(providerId)
+  if (!hasApiKey(provider)) {
+    throw new Error(`请先在配置弹窗中设置 ${provider.name} 的接口地址、模型名和 API Key`)
+  }
+
+  const response = await fetch(provider.endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${provider.apiKey}`,
+    },
+    body: JSON.stringify({ model: provider.model, messages, stream: true }),
+  })
+
+  if (!response.ok) {
+    const text = await response.text().catch(() => '')
+    throw new Error(`请求失败（HTTP ${response.status}）${text ? `：${text.slice(0, 120)}` : ''}`)
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let full = ''
+
+  while (true) {
+    const { value, done } = await reader.read()
+    if (done) break
+
+    buffer += decoder.decode(value, { stream: true })
+    const lines = buffer.split('\n')
+    buffer = lines.pop() || ''
+
+    for (const line of lines) {
+      const incoming = line.trim()
+      if (!incoming.startsWith('data:')) continue
+
+      const data = incoming.slice(5).trim()
+      if (data === '[DONE]') continue
+
+      try {
+        const delta = JSON.parse(data).choices?.[0]?.delta?.content
+        if (delta) {
+          full += delta
+          onDelta?.(delta)
+        }
+      } catch {
+        // 单个分片解析失败时跳过，等待下一个分片
+      }
+    }
+  }
+
+  return full
 }

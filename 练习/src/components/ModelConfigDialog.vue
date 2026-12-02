@@ -1,6 +1,6 @@
-<script setup lang="ts">
+<script setup>
 import { computed, ref, watch } from 'vue'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { ElMessage } from 'element-plus'
 import {
   getProvider,
   getProviderSettings,
@@ -20,10 +20,10 @@ import {
 // 用 computed 包装，避免 v-model 直接绑定外部导入的 ref
 const visible = computed({
   get: () => configDialogVisible.value,
-  set: (value: boolean) => (configDialogVisible.value = value),
+  set: (value) => (configDialogVisible.value = value),
 })
 
-const formRef = ref<FormInstance>()
+const formRef = ref(null)
 const title = ref('')
 const endpoint = ref('')
 const model = ref('')
@@ -35,7 +35,7 @@ const form = computed(() => ({
   apiKey: apiKey.value,
 }))
 
-function fillForm(id: string) {
+function fillForm(id) {
   const settings = getProviderSettings(id)
   title.value = settings.name ?? ''
   endpoint.value = settings.endpoint
@@ -59,7 +59,7 @@ const overridden = computed(() => {
   return hasProviderSettings(configProviderId.value)
 })
 
-const rules: FormRules = {
+const rules = {
   endpoint: [
     { required: true, message: '请输入接口地址', trigger: 'blur' },
     { type: 'url', message: '请输入完整的 http(s) 地址', trigger: 'blur' },

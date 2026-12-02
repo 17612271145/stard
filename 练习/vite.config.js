@@ -11,10 +11,11 @@ export default defineConfig({
   plugins: [
     vue(),
     vueDevTools(),
-    // Element Plus 组件按需自动引入（样式统一由 main.ts 引入）
+    // Element Plus 组件按需自动引入（样式统一由 main.js 引入）
     Components({
       resolvers: [ElementPlusResolver({ importStyle: false })],
-      dts: 'src/components.d.ts',
+      // 纯 JS 项目不再生成组件类型声明
+      dts: false,
     }),
   ],
   resolve: {
