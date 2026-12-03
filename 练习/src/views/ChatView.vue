@@ -132,7 +132,7 @@ async function send() {
 
 <style scoped>
 .chat-page {
-  max-width: 860px;
+  width: 100%;
 }
 
 .model-card {

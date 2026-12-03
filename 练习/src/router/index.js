@@ -23,6 +23,13 @@ const router = createRouter({
       component: () => import('../views/StreamView.vue'),
       meta: { title: '流式传输' },
     },
+    {
+      path: '/image-gen',
+      name: 'image-gen',
+      // 文生图：页面骨架就绪，生成逻辑待补充
+      component: () => import('../views/ImageGenView.vue'),
+      meta: { title: '文生图' },
+    },
   ],
 })
 

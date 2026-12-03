@@ -30,6 +30,7 @@ const menus = [
   { path: '/', index: '00', title: '首页概览', desc: '项目说明与快捷入口' },
   { path: '/chat', index: '01', title: '文本传输', desc: '一次性返回完整回复' },
   { path: '/stream', index: '02', title: '流式传输', desc: '逐字输出，边生成边显示' },
+  { path: '/image-gen', index: '03', title: '文生图', desc: '输入提示词生成图片' },
 ]
 
 const filteredMenus = computed(() => {
@@ -50,7 +51,7 @@ const selectedProvider = computed({
     <!-- 左侧菜单 -->
     <aside class="sidebar" :class="{ open: sidebarOpen, collapsed: collapsed }">
       <div class="brand">
-        <span class="brand-mark">AI</span>
+        <img class="brand-mark" src="/robot.svg" alt="机器人图标" />
         <span class="brand-name">应用智能体开发</span>
       </div>
 
@@ -142,16 +143,6 @@ body {
   background: #fff;
   color: #2c3e50;
 }
-
-/* 左侧菜单折叠后，右侧内容铺满整个可用宽度 */
-.content.collapsed .page {
-  max-width: none;
-}
-
-.content.collapsed .chat-page,
-.content.collapsed .stream {
-  max-width: none;
-}
 </style>
 
 <style scoped>
@@ -190,15 +181,10 @@ body {
 }
 
 .brand-mark {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 28px;
   height: 28px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #fff;
-  background: #ff6a00;
-  border-radius: 50%;
+  border-radius: 8px;
 }
 
 .brand-name {
@@ -388,8 +374,7 @@ body {
 }
 
 .page {
-  padding: 32px 40px 64px;
-  max-width: 960px;
+  padding: 24px 40px 64px;
 }
 
 .overlay {

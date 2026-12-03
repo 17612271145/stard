@@ -113,6 +113,10 @@ function resolveProvider(providerId, config) {
     return { name: fromFile.name, endpoint: fromFile.endpoint, model: fromFile.model, apiKey }
   }
 
+  if ((readModelConfig().removed || []).includes(providerId)) {
+    throw new Error(`模型 ${providerId} 已被删除，请在 models.config.json 的 removed 中恢复`)
+  }
+
   const provider = PROVIDERS[providerId]
   if (provider) {
     // 内置模型的覆盖配置优先，其次默认清单
@@ -234,10 +238,13 @@ app.post('/api/stream', async (req, res) => {
   }
 })
 
-/** 查询模型列表：内置（含覆盖配置）+ 配置文件自定义模型，前端页面展示的唯一来源（不返回明文 Key） */
+/** 查询模型列表：内置（含覆盖配置、排除已删除项）+ 配置文件自定义模型，前端页面展示的唯一来源（不返回明文 Key） */
 app.get('/api/models', (req, res) => {
   const config = readModelConfig()
-  const builtIn = Object.entries(PROVIDERS).map(([id, p]) => {
+  const removed = config.removed || []
+  const builtIn = Object.entries(PROVIDERS)
+    .filter(([id]) => !removed.includes(id))
+    .map(([id, p]) => {
     const o = config.overrides?.[id]
     return {
       id,
@@ -276,9 +283,11 @@ app.post('/api/models', (req, res) => {
 
     const config = readModelConfig()
     config.overrides = config.overrides || {}
+    config.removed = config.removed || []
 
-    // 内置模型：保存为覆盖配置
+    // 内置模型：保存为覆盖配置（若曾被删除则重新启用）
     if (PROVIDERS[id]) {
+      config.removed = config.removed.filter((item) => item !== id)
       let apiKeyEnv = config.overrides[id]?.apiKeyEnv
       if (apiKey) {
         apiKeyEnv = `VITE_OVERRIDE_${id.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}_API_KEY`
@@ -343,15 +352,31 @@ app.delete('/api/models/:id/override', (req, res) => {
   res.json({ ok: true })
 })
 
-/** 删除配置文件中的自定义模型（.env.local 中的 Key 保留，避免误删其他用途） */
+/**
+ * 统一删除接口：
+ * - 内置模型：加入 removed 隐藏清单并清除覆盖配置（可在 models.config.json 中恢复）
+ * - 自定义模型：从 models 列表移除（.env.local 中的 Key 保留，避免误删其他用途）
+ * 写回时保留配置文件的其他字段（overrides / removed）。
+ */
 app.delete('/api/models/:id', (req, res) => {
   const config = readModelConfig()
-  const next = config.models.filter((item) => item.id !== req.params.id)
+  const { id } = req.params
+
+  if (PROVIDERS[id]) {
+    config.removed = config.removed || []
+    if (!config.removed.includes(id)) config.removed.push(id)
+    if (config.overrides) delete config.overrides[id]
+    writeModelConfig(config)
+    return res.json({ ok: true, type: 'built-in' })
+  }
+
+  const next = config.models.filter((item) => item.id !== id)
   if (next.length === config.models.length) {
     return res.status(404).json({ error: '模型不存在' })
   }
-  writeModelConfig({ models: next })
-  res.json({ ok: true })
+  config.models = next
+  writeModelConfig(config)
+  res.json({ ok: true, type: 'custom' })
 })
 
 app.listen(port, () => {

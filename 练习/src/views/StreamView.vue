@@ -150,7 +150,7 @@ async function send() {
 
 <style scoped>
 .stream-page {
-  max-width: 860px;
+  width: 100%;
 }
 
 .model-card {

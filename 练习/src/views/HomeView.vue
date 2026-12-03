@@ -1,12 +1,14 @@
 <script setup>
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowRight, Setting } from '@element-plus/icons-vue'
-import { getProvider, hasApiKey, modelsLoading } from '../api/llm'
+import { Delete, Setting } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { getProvider, hasApiKey, isCustomModelId, modelsLoading } from '../api/llm'
 import {
   allProviders,
   configVersion,
   currentProviderId,
+  deleteCustomModel,
   openProviderConfig,
   setProviderId,
 } from '../stores/model'
@@ -23,30 +25,57 @@ const modelList = computed(() => {
       model: effective.model || item.desc,
       configured: hasApiKey(effective),
       active: item.id === currentProviderId.value,
+      removable: item.id !== 'custom',
+      custom: isCustomModelId(item.id),
     }
   })
 })
+
+async function removeModel(item) {
+  const tip = item.custom
+    ? '删除后该模型记录将从服务端配置文件移除。'
+    : '删除后将从模型列表隐藏，可在服务端 models.config.json 的 removed 中恢复。'
+  try {
+    await ElMessageBox.confirm(`确定删除「${item.name}」吗？${tip}`, '删除模型', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return // 取消删除
+  }
+
+  try {
+    const result = await deleteCustomModel(item.id)
+    if (!result.synced) {
+      ElMessage.error('代理未启动，删除失败，请先执行 npm run dev')
+      return
+    }
+    ElMessage.success(`已删除 ${item.name}`)
+  } catch (err) {
+    ElMessage.error(err?.message || '删除模型失败')
+  }
+}
 </script>
 
 <template>
   <article class="home">
     <h1>智能体开发实践</h1>
     <p class="intro">
-      早些年我的工作重心主要聚焦在传统前端领域：页面搭建、交互实现、工程化落地、性能优化、业务系统开发，都是围绕浏览器、组件库、前后端联调这些熟悉的前端范式展开。随着大模型与智能体技术的兴起，我也开始从前端视角，一步步切入智能体应用的开发实践。
+      本项目是一个面向前端开发者的智能体应用实践平台：以 Vue 3 + Vite 构建交互界面，通过本地 Express 代理统一转发各家大模型 API，集中演示「一次性返回完整回复」与「流式逐字输出」两种对话形态。模型清单、配置与 API Key 全部由服务端管理，页面通过查询接口动态获取，可在界面上新增、配置、删除模型，并将所选模型同步应用到所有对话页。
     </p>
 
     <section class="models">
       <div class="section-head">
         <h2>已接入的大模型 API</h2>
-        <span class="hint">点击卡片切换 · 齿轮配置（自定义保存后会新增一项）</span>
+        <span class="hint">点击卡片切换 · 齿轮配置 · 右下角删除（模型由服务端接口下发）</span>
       </div>
       <el-alert
-        v-if="!modelList.length"
-        title="暂未获取到模型列表"
-        description="模型列表由本地代理服务提供，请先执行 npm run dev 同时启动代理与前端，启动后自动加载。"
+        v-if="!modelList.some((item) => item.removable)"
+        title="暂无可用模型"
+        description="模型列表由本地代理服务提供，请确认已执行 npm run dev 启动服务；若曾删除内置模型，可在 models.config.json 的 removed 中恢复。"
         type="warning"
         :closable="false"
-        show-icon
         class="models-alert"
       />
       <div v-loading="modelsLoading" class="model-grid">
@@ -66,6 +95,14 @@ const modelList = computed(() => {
             aria-label="配置该模型"
             @click.stop="openProviderConfig(item.id)"
           />
+          <el-button
+            v-if="item.removable"
+            class="chip-delete"
+            text
+            :icon="Delete"
+            aria-label="删除该模型"
+            @click.stop="removeModel(item)"
+          />
           <span class="chip-name">{{ item.name }}</span>
           <span class="chip-model">{{ item.model }}</span>
           <el-tag class="chip-tag" size="small" effect="plain" :type="item.configured ? 'success' : 'info'">
@@ -82,18 +119,8 @@ const modelList = computed(() => {
         :body-style="{ padding: '24px' }"
         @click="router.push('/chat')"
       >
-        <span class="entry-index">01</span>
         <span class="entry-title">文本传输</span>
         <span class="entry-desc">请求经本地代理按当前模型转发，axios 一次性返回完整回复</span>
-        <el-button
-          type="primary"
-          plain
-          class="entry-btn"
-          :icon="ArrowRight"
-          @click.stop="router.push('/chat')"
-        >
-          进入页面
-        </el-button>
       </el-card>
 
       <el-card
@@ -102,32 +129,30 @@ const modelList = computed(() => {
         :body-style="{ padding: '24px' }"
         @click="router.push('/stream')"
       >
-        <span class="entry-index">02</span>
         <span class="entry-title">流式传输</span>
         <span class="entry-desc">请求经本地代理按当前模型转发，fetch 流式读取逐字输出</span>
-        <el-button
-          type="primary"
-          plain
-          class="entry-btn"
-          :icon="ArrowRight"
-          @click.stop="router.push('/stream')"
-        >
-          进入页面
-        </el-button>
+      </el-card>
+      <el-card
+        shadow="hover"
+        class="entry"
+        :body-style="{ padding: '24px' }"
+        @click="router.push('/image-gen')"
+      >
+        <span class="entry-title">文生图</span>
+        <span class="entry-desc">输入提示词生成图片，功能骨架就绪、逻辑待补充</span>
       </el-card>
     </section>
 
     <section class="note">
-      <el-alert title="开始之前" type="info" :closable="false" show-icon>
-        <p>1. 在项目根目录的 <code>.env.local</code> 中配置各模型的 API Key（该文件已被 Git 忽略，Key 由代理服务持有，不会暴露到浏览器）：</p>
+      <el-alert title="开始之前" type="info" :closable="false">
+        <p>1. 在项目根目录的 <code>.env.local</code> 中配置内置模型的 API Key（该文件已被 Git 忽略，Key 仅由代理服务持有，不会暴露到浏览器）：</p>
         <pre>VITE_DEEPSEEK_API_KEY=sk-xxxxxxxx
 VITE_QWEN_API_KEY=
 VITE_ZHIPU_API_KEY=
 VITE_MOONSHOT_API_KEY=
 VITE_OPENAI_API_KEY=</pre>
-        <p>2. 启动本地模型代理服务（默认 <code>http://localhost:3000</code>），文本传输与流式传输的请求都由它按当前选中的模型转发：</p>
-        <pre>node server.js</pre>
-        <p>3. 另开一个终端启动前端 <code>npm run dev</code>。也可以点击卡片右上角的齿轮打开配置弹窗：内置模型可不传 Key（走服务端配置），自定义模型的接口地址、模型名与 API Key 会随请求传给代理转发。</p>
+        <p>2. 执行 <code>npm run dev</code> 一条命令同时启动本地代理（<code>http://localhost:3000</code>）与前端（<code>http://localhost:5173</code>）；如需分别启动，可用 <code>npm run dev:server</code> 与 <code>npm run dev:web</code>。</p>
+        <p>3. 页面模型列表来自服务端 <code>GET /api/models</code>：点击卡片切换模型，右上角齿轮配置或新增模型（信息写入 <code>models.config.json</code>，Key 写入 <code>.env.local</code>），右下角删除模型；内置模型删除后可在配置文件的 <code>removed</code> 中恢复。</p>
       </el-alert>
     </section>
   </article>
@@ -137,6 +162,7 @@ VITE_OPENAI_API_KEY=</pre>
 .home h1 {
   font-size: 26px;
   font-weight: 600;
+  line-height: 1.4;
   margin-bottom: 12px;
 }
 
@@ -207,6 +233,21 @@ VITE_OPENAI_API_KEY=</pre>
   color: var(--color-primary);
 }
 
+.chip-delete {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  font-size: 15px;
+  color: var(--color-muted);
+}
+
+.chip-delete:hover {
+  color: #f56c6c;
+}
+
 .model-chip.active {
   border-color: var(--color-primary);
   background: var(--color-primary-soft);
@@ -255,12 +296,6 @@ VITE_OPENAI_API_KEY=</pre>
   transform: translateY(-2px);
 }
 
-.entry-index {
-  font-size: 12px;
-  font-weight: 600;
-  color: #ff6a00;
-}
-
 .entry-title {
   font-size: 18px;
   font-weight: 600;
@@ -271,10 +306,6 @@ VITE_OPENAI_API_KEY=</pre>
   font-size: 13px;
   color: #7f8c9b;
   line-height: 1.7;
-}
-
-.entry-btn {
-  margin-top: 8px;
 }
 
 .note p {

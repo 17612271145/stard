@@ -67,7 +67,10 @@ export async function addCustomModel(id, settings) {
 export async function deleteCustomModel(id) {
   const removed = await deleteModel(id)
   await refreshModels()
-  if (currentProviderId.value === id) setProviderId('deepseek')
+  if (currentProviderId.value === id) {
+    const fallback = getAllProviders().find((item) => item.id !== 'custom')
+    if (fallback) setProviderId(fallback.id)
+  }
   return removed
 }
 
@@ -80,8 +83,9 @@ export async function resetProviderConfig(id) {
 
 // 启动时从服务端查询模型列表，页面展示的全部模型都来自该接口
 refreshModels().then(() => {
-  // 列表加载后校正选中项：缓存的模型已被删除时回退默认
+  // 列表加载后校正选中项：缓存的模型已被删除时回退首个可用模型
   if (!getAllProviders().some((item) => item.id === currentProviderId.value)) {
-    setProviderId('deepseek')
+    const fallback = getAllProviders().find((item) => item.id !== 'custom')
+    if (fallback) setProviderId(fallback.id)
   }
 })
