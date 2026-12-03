@@ -1,7 +1,16 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { Expand, Fold, Search } from '@element-plus/icons-vue'
+import {
+  ArrowDown,
+  ChatDotRound,
+  Connection,
+  Expand,
+  Fold,
+  House,
+  Picture,
+  Search,
+} from '@element-plus/icons-vue'
 import { hasApiKey } from './api/llm'
 import {
   allProviders,
@@ -26,16 +35,38 @@ function toggleSidebar() {
   }
 }
 
-const menus = [
-  { path: '/', index: '00', title: '首页概览', desc: '项目说明与快捷入口' },
-  { path: '/chat', index: '01', title: '文本传输', desc: '一次性返回完整回复' },
-  { path: '/stream', index: '02', title: '流式传输', desc: '逐字输出，边生成边显示' },
-  { path: '/image-gen', index: '03', title: '文生图', desc: '输入提示词生成图片' },
+/** 目录按章节分组：一级为分组名，二级为具体页面；后续可继续追加分组 */
+const menuGroups = [
+  {
+    key: 'basic',
+    title: '基础篇',
+    items: [
+      { path: '/', icon: House, title: '首页概览', desc: '项目说明与快捷入口' },
+      { path: '/chat', icon: ChatDotRound, title: '文本传输', desc: '一次性返回完整回复' },
+      { path: '/stream', icon: Connection, title: '流式传输', desc: '逐字输出，边生成边显示' },
+      { path: '/image-gen', icon: Picture, title: '文生图', desc: '输入提示词生成图片' },
+    ],
+  },
 ]
 
-const filteredMenus = computed(() => {
+/** 分组展开状态，默认全部展开 */
+const groupOpen = ref({ basic: true })
+
+function toggleGroup(key) {
+  groupOpen.value[key] = !groupOpen.value[key]
+}
+
+const filteredGroups = computed(() => {
   const key = keyword.value.trim()
-  return key ? menus.filter((item) => item.title.includes(key) || item.desc.includes(key)) : menus
+  if (!key) return menuGroups
+  return menuGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) => item.title.includes(key) || item.desc.includes(key),
+      ),
+    }))
+    .filter((group) => group.items.length > 0)
 })
 
 const pageTitle = computed(() => route.meta.title || '首页概览')
@@ -66,21 +97,38 @@ const selectedProvider = computed({
 
       <p class="section-label">目录</p>
       <nav class="menu">
-        <RouterLink
-          v-for="item in filteredMenus"
-          :key="item.path"
-          :to="item.path"
-          class="menu-item"
-          :class="{ active: route.path === item.path }"
-          @click="sidebarOpen = false"
-        >
-          <span class="menu-index">{{ item.index }}</span>
-          <span class="menu-text">
-            <span class="menu-title">{{ item.title }}</span>
-            <span class="menu-desc">{{ item.desc }}</span>
-          </span>
-        </RouterLink>
-        <p v-if="filteredMenus.length === 0" class="empty">没有匹配的菜单</p>
+        <div v-for="group in filteredGroups" :key="group.key" class="menu-group">
+          <button
+            type="button"
+            class="group-head"
+            :aria-expanded="groupOpen[group.key]"
+            @click="toggleGroup(group.key)"
+          >
+            <span class="group-dot" />
+            <span class="group-title">{{ group.title }}</span>
+            <el-icon class="group-arrow" :class="{ closed: !groupOpen[group.key] }">
+              <ArrowDown />
+            </el-icon>
+          </button>
+
+          <div v-show="groupOpen[group.key]" class="group-items">
+            <RouterLink
+              v-for="item in group.items"
+              :key="item.path"
+              :to="item.path"
+              class="menu-item"
+              :class="{ active: route.path === item.path }"
+              @click="sidebarOpen = false"
+            >
+              <el-icon class="menu-icon"><component :is="item.icon" /></el-icon>
+              <span class="menu-text">
+                <span class="menu-title">{{ item.title }}</span>
+                <span class="menu-desc">{{ item.desc }}</span>
+              </span>
+            </RouterLink>
+          </div>
+        </div>
+        <p v-if="filteredGroups.length === 0" class="empty">没有匹配的菜单</p>
       </nav>
 
       <div class="sidebar-footer">智能体应用 API 演示项目</div>
@@ -237,49 +285,107 @@ body {
   padding: 0 12px;
 }
 
+.menu-group {
+  margin-bottom: 12px;
+}
+
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.group-head:hover {
+  background: var(--color-surface-soft);
+}
+
+.group-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-primary);
+}
+
+.group-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  color: #6b7686;
+}
+
+.group-arrow {
+  margin-left: auto;
+  font-size: 12px;
+  color: #b0b7c3;
+  transition: transform 0.2s;
+}
+
+.group-arrow.closed {
+  transform: rotate(-90deg);
+}
+
+.group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+  padding-left: 6px;
+}
+
 .menu-item {
   position: relative;
   display: flex;
+  align-items: center;
   gap: 12px;
-  padding: 12px;
-  margin-bottom: 4px;
-  border-radius: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
   transition: background 0.2s;
 }
 
 .menu-item:hover {
-  background: #f6f7f9;
+  background: var(--color-surface-soft);
 }
 
 .menu-item.active {
-  background: #fff3ea;
+  background: var(--color-primary-soft);
 }
 
 .menu-item.active::before {
   content: '';
   position: absolute;
   left: 0;
-  top: 12px;
-  bottom: 12px;
+  top: 50%;
+  transform: translateY(-50%);
   width: 3px;
+  height: 20px;
   border-radius: 0 3px 3px 0;
-  background: #ff6a00;
+  background: var(--color-primary);
 }
 
-.menu-index {
-  font-size: 12px;
-  color: #b0b7c3;
-  line-height: 22px;
+.menu-icon {
+  flex-shrink: 0;
+  font-size: 17px;
+  color: #9aa3af;
 }
 
-.menu-item.active .menu-index {
-  color: #ff6a00;
+.menu-item.active .menu-icon {
+  color: var(--color-primary);
 }
 
 .menu-text {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .menu-title {
@@ -289,7 +395,7 @@ body {
 }
 
 .menu-item.active .menu-title {
-  color: #ff6a00;
+  color: var(--color-primary);
   font-weight: 600;
 }
 
