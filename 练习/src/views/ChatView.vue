@@ -57,6 +57,7 @@ async function send() {
       </template>
 
       <el-descriptions :column="1" size="small" border class="model-meta">
+        <el-descriptions-item label="名称">{{ currentProvider.name || '未设置' }}</el-descriptions-item>
         <el-descriptions-item label="模型">{{ currentProvider.model || '未设置' }}</el-descriptions-item>
         <el-descriptions-item label="接口">{{ currentProvider.endpoint || '未设置' }}</el-descriptions-item>
       </el-descriptions>

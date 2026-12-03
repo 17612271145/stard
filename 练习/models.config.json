@@ -14,6 +14,13 @@
       "endpoint": "https://api.openai.com/v1/chat/completions",
       "model": "gpt-4o-mini",
       "apiKeyEnv": "VITE_CUSTOM_OPENAI_API_KEY"
+    },
+    "zhipu": {
+      "name": "智谱 GLM",
+      "endpoint": "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+      "model": "cogview-3-flash",
+      "apiKeyEnv": "VITE_OVERRIDE_ZHIPU_API_KEY"
     }
-  }
+  },
+  "removed": []
 }
