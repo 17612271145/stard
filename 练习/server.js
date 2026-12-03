@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import * as dotenv from 'dotenv'
@@ -298,6 +299,123 @@ app.post('/api/image', async (req, res) => {
     console.error('图像生成失败:', error)
     res.status(500).json({ error: error?.message || '图像生成失败' })
   }
+})
+
+/* ============ 用户认证：注册按 .env 风格写入 users.local，登录按该文件校验 ============ */
+
+/**
+ * 注册用户文件（users.local，已被 .gitignore 的 *.local 规则忽略）：
+ * 一行一个用户，格式 username=salt|passwordHash|createdAt
+ * 密码以 scrypt 加盐哈希存储不落明文；行式结构与数据库表行一一对应，后续可平滑迁移。
+ */
+const USERS_FILE = path.resolve(process.cwd(), 'users.local')
+const USERS_HEADER =
+  '# 用户注册列表：username=salt|passwordHash|createdAt（scrypt 加盐哈希，不存明文密码）\n'
+
+function readUsers() {
+  let content = ''
+  try {
+    content = fs.readFileSync(USERS_FILE, 'utf8')
+  } catch {
+    return []
+  }
+  return content
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'))
+    .map((line) => {
+      const [username, rest] = line.split('=')
+      const [salt, passwordHash, createdAt] = (rest || '').split('|')
+      return username && salt && passwordHash
+        ? { username, salt, passwordHash, createdAt: createdAt || '' }
+        : null
+    })
+    .filter(Boolean)
+}
+
+/** 写入（或覆盖）一个用户行：与 upsertEnvKey 同款「已存在则覆盖，否则追加」策略 */
+function writeUser(user) {
+  let lines = []
+  try {
+    lines = fs.readFileSync(USERS_FILE, 'utf8').split('\n')
+  } catch {
+    lines = []
+  }
+
+  const line = `${user.username}=${user.salt}|${user.passwordHash}|${user.createdAt}`
+  const idx = lines.findIndex((item) => item.startsWith(`${user.username}=`))
+  if (idx >= 0) {
+    lines[idx] = line
+  } else {
+    lines.push(line)
+  }
+
+  const body = lines.filter((item) => item.trim() && !item.trim().startsWith('#'))
+  fs.writeFileSync(USERS_FILE, USERS_HEADER + body.join('\n') + '\n')
+}
+
+function hashPassword(password, salt) {
+  return crypto.scryptSync(password, salt, 32).toString('hex')
+}
+
+/** 用户名允许的字符集：中英文、数字、下划线、连字符（保证行式文件格式安全） */
+const USERNAME_PATTERN = /^[\u4e00-\u9fa5a-zA-Z0-9_-]+$/
+
+/** 注册：POST /api/auth/register，body: { username, password } */
+app.post('/api/auth/register', (req, res) => {
+  const username = req.body?.username?.trim() || ''
+  const { password } = req.body || {}
+
+  if (username.length < 3 || username.length > 20) {
+    return res.status(400).json({ error: '用户名需为 3-20 个字符' })
+  }
+  if (!USERNAME_PATTERN.test(username)) {
+    return res.status(400).json({ error: '用户名仅支持中英文、数字、下划线与连字符' })
+  }
+  if (typeof password !== 'string' || password.length < 6) {
+    return res.status(400).json({ error: '密码至少 6 位' })
+  }
+
+  if (readUsers().some((item) => item.username === username)) {
+    return res.status(409).json({ error: '用户名已被注册' })
+  }
+
+  const salt = crypto.randomBytes(16).toString('hex')
+  const user = {
+    username,
+    salt,
+    passwordHash: hashPassword(password, salt),
+    createdAt: new Date().toISOString(),
+  }
+  writeUser(user)
+  console.log(`[auth] 新用户注册：${username}（当前共 ${readUsers().length} 个用户）`)
+  res.json({ ok: true, username })
+})
+
+/** 登录：POST /api/auth/login，body: { username, password }，通过 users.json 文件列表校验 */
+app.post('/api/auth/login', (req, res) => {
+  const username = req.body?.username?.trim() || ''
+  const { password } = req.body || {}
+
+  const user = readUsers().find((item) => item.username === username)
+  if (!user || typeof password !== 'string') {
+    return res.status(401).json({ error: '用户名或密码错误' })
+  }
+
+  // timingSafeEqual 防时序攻击；哈希格式异常时按校验失败处理
+  let ok = false
+  try {
+    ok = crypto.timingSafeEqual(
+      Buffer.from(hashPassword(password, user.salt)),
+      Buffer.from(user.passwordHash),
+    )
+  } catch {
+    ok = false
+  }
+  if (!ok) {
+    return res.status(401).json({ error: '用户名或密码错误' })
+  }
+  res.json({ ok: true, username: user.username })
 })
 
 /** 查询模型列表：内置（含覆盖配置、排除已删除项）+ 配置文件自定义模型，前端页面展示的唯一来源（不返回明文 Key） */

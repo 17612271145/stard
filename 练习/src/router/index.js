@@ -1,8 +1,16 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { currentUser } from '../stores/auth'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
+    {
+      path: '/login',
+      name: 'login',
+      // 登录页：bare 布局，不套侧边栏与顶栏
+      component: () => import('../views/LoginView.vue'),
+      meta: { title: '登录', bare: true },
+    },
     {
       path: '/',
       name: 'home',
@@ -31,6 +39,13 @@ const router = createRouter({
       meta: { title: '文生图' },
     },
   ],
+})
+
+/** 路由守卫：未登录只能访问登录页；已登录访问登录页自动回首页 */
+router.beforeEach((to) => {
+  const logged = Boolean(currentUser.value)
+  if (!logged && to.path !== '/login') return { path: '/login' }
+  if (logged && to.path === '/login') return { path: '/' }
 })
 
 export default router

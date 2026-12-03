@@ -37,3 +37,5 @@ __screenshots__/
 
 # Vite
 *.timestamp-*-*.mjs
+
+# 注册用户文件 users.local（含密码哈希，不入库）已由上方 *.local 规则忽略

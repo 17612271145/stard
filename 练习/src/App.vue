@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowDown,
   ChatDotRound,
@@ -10,8 +10,11 @@ import {
   House,
   Picture,
   Search,
+  SwitchButton,
+  User,
 } from '@element-plus/icons-vue'
 import { hasApiKey } from './api/llm'
+import { currentUser, clearCurrentUser } from './stores/auth'
 import {
   allProviders,
   currentProvider,
@@ -22,9 +25,26 @@ import {
 import ModelConfigDialog from './components/ModelConfigDialog.vue'
 
 const route = useRoute()
+const router = useRouter()
 const sidebarOpen = ref(false)
 const collapsed = ref(false)
 const keyword = ref('')
+
+/** 登录页使用独立全屏布局，不渲染侧边栏与顶栏（URL 兜底防首屏导航未完成时闪现主布局） */
+const isBareRoute = computed(
+  () => route.meta.bare === true || window.location.pathname === '/login',
+)
+
+/** 退出登录：清除登录态后回到登录页（守卫也会兜底重定向） */
+function handleLogout() {
+  clearCurrentUser()
+  router.push('/login')
+}
+
+/** 用户下拉命令 */
+function handleUserCommand(command) {
+  if (command === 'logout') handleLogout()
+}
 
 function toggleSidebar() {
   // 窄屏：控制抽屉展开；桌面：折叠/展开左侧菜单
@@ -88,7 +108,10 @@ const selectedProvider = computed({
 </script>
 
 <template>
-  <div class="layout">
+  <!-- 登录页使用独立全屏布局 -->
+  <RouterView v-if="isBareRoute" />
+
+  <div v-else class="layout">
     <!-- 左侧菜单 -->
     <aside class="sidebar" :class="{ open: sidebarOpen, collapsed: collapsed }">
       <div class="brand">
@@ -158,20 +181,27 @@ const selectedProvider = computed({
         <span class="topbar-title">{{ pageTitle }}</span>
 
         <div class="topbar-right">
-          <el-tooltip content="点击配置当前模型" placement="bottom">
-            <el-tag
-              class="key-status"
-              :type="hasApiKey(currentProvider) ? 'success' : 'danger'"
-              size="small"
-              effect="plain"
-              round
-              @click="openProviderConfig(currentProviderId)"
+          <!-- 模型组：业务控件靠左，状态、标签、下拉统一收进一个容器 -->
+          <div class="model-group">
+            <el-tooltip
+              :content="
+                hasApiKey(currentProvider)
+                  ? '已配置 · 点击配置当前模型'
+                  : '未配置 · 点击设置 API Key'
+              "
+              placement="bottom"
             >
-              {{ hasApiKey(currentProvider) ? '已配置' : '未配置' }}
-            </el-tag>
-          </el-tooltip>
-          <label class="model-picker">
-            <span>模型</span>
+              <button
+                type="button"
+                class="model-status"
+                @click="openProviderConfig(currentProviderId)"
+              >
+                <span class="status-dot" :class="{ off: !hasApiKey(currentProvider) }" />
+                {{ hasApiKey(currentProvider) ? '已配置' : '未配置' }}
+              </button>
+            </el-tooltip>
+            <span class="model-divider" />
+            <span class="model-label">模型</span>
             <el-select v-model="selectedProvider" class="model-select" placeholder="选择模型">
               <el-option
                 v-for="item in modelOptions"
@@ -180,7 +210,23 @@ const selectedProvider = computed({
                 :value="item.id"
               />
             </el-select>
-          </label>
+          </div>
+
+          <span v-if="currentUser" class="topbar-divider" />
+
+          <!-- 用户组：身份展示与退出操作收在最右端 -->
+          <el-dropdown v-if="currentUser" trigger="click" @command="handleUserCommand">
+            <button type="button" class="user-chip">
+              <span class="user-avatar"><el-icon><User /></el-icon></span>
+              <span class="user-name">{{ currentUser }}</span>
+              <el-icon class="user-arrow"><ArrowDown /></el-icon>
+            </button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="logout" :icon="SwitchButton">退出登录</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </div>
       </header>
 
@@ -207,6 +253,122 @@ body {
 .layout {
   display: flex;
   min-height: 100vh;
+}
+
+/* ============ 顶栏右侧：用户组 + 模型组 ============ */
+.user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px 0 5px;
+  border: 1px solid var(--color-border, #e8eaed);
+  border-radius: 999px;
+  background: #fff;
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+}
+
+.user-chip:hover {
+  border-color: #ffc38f;
+  background: #fff8f3;
+}
+
+.user-avatar {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--color-primary-soft, #fff3ea);
+  color: var(--color-primary, #ff6a00);
+  font-size: 14px;
+}
+
+.user-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: #2c3e50;
+}
+
+.user-arrow {
+  font-size: 12px;
+  color: #9aa3af;
+}
+
+.model-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px 0 4px;
+  border: 1px solid var(--color-border, #e8eaed);
+  border-radius: 10px;
+  background: #fff;
+  transition: border-color 0.2s;
+}
+
+.model-group:focus-within {
+  border-color: var(--color-primary, #ff6a00);
+}
+
+.model-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 12px;
+  color: #6b7686;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.model-status:hover {
+  background: #f6f7f9;
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #67c23a;
+  box-shadow: 0 0 0 3px rgba(103, 194, 58, 0.12);
+}
+
+.status-dot.off {
+  background: #f56c6c;
+  box-shadow: 0 0 0 3px rgba(245, 108, 108, 0.12);
+}
+
+.model-divider {
+  width: 1px;
+  height: 16px;
+  background: #eef0f2;
+}
+
+.model-label {
+  font-size: 12px;
+  color: #9aa3af;
+}
+
+.model-group :deep(.el-select__wrapper) {
+  min-height: 28px;
+  padding: 0 4px;
+  background: transparent;
+  box-shadow: none !important;
+}
+
+.topbar-divider {
+  width: 1px;
+  height: 22px;
+  background: #e8eaed;
 }
 
 /* ============ 左侧菜单 ============ */
@@ -470,23 +632,11 @@ body {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 16px;
-}
-
-.key-status {
-  cursor: pointer;
-}
-
-.model-picker {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--color-muted);
+  gap: 12px;
 }
 
 .model-select {
-  width: 150px;
+  width: 156px;
 }
 
 .page {
@@ -520,6 +670,22 @@ body {
 
   .topbar {
     padding: 0 20px;
+  }
+
+  /* 窄屏：隐藏次要信息，保证模型选择器不被挤压 */
+  .topbar-divider,
+  .model-label,
+  .model-divider {
+    display: none;
+  }
+
+  .model-status {
+    font-size: 0;
+    padding: 0 6px;
+  }
+
+  .model-select {
+    width: 130px;
   }
 }
 </style>
