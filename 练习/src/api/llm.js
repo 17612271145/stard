@@ -1,5 +1,8 @@
 import axios from 'axios'
 
+/** 本地模型代理服务地址（node server.js 启动），API Key 由服务端持有，浏览器只传模型选择 */
+const PROXY_BASE = import.meta.env.VITE_PROXY_BASE || 'http://localhost:3000'
+
 /** 前端临时配置缓存（按模型 id 存放），不写入 .env.local、不入库 */
 const SETTINGS_STORAGE_KEY = 'agent-provider-settings'
 /** 兼容旧版本单独保存的自定义配置 */
@@ -84,6 +87,7 @@ function loadCustomModels() {
         endpoint: item.endpoint || '',
         model: item.model || '',
         apiKey: item.apiKey || '',
+        apiKeyEnv: item.apiKeyEnv || '',
         desc: '自定义接口',
       }))
   } catch {
@@ -99,28 +103,105 @@ export function getAllProviders() {
   return [...builtIns, ...loadCustomModels(), template].map((item) => getProvider(item.id))
 }
 
-/** 新增或更新一条自定义模型，返回最终的模型 id */
-export function saveCustomModel(id, settings) {
+/**
+ * 新增或更新一条自定义模型，返回 { id, synced }：
+ * 优先调服务端接口持久化（模型写 models.config.json、Key 写 .env.local），
+ * 代理未启动时降级为仅保存浏览器本地。
+ */
+export async function saveCustomModel(id, settings) {
   const list = loadCustomModels()
   const name = settings.name?.trim() || settings.model.trim() || '自定义模型'
+  const isNew = id === 'custom' || !list.some((item) => item.id === id)
+  let targetId = isNew
+    ? `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+    : id
 
-  if (id === 'custom' || !list.some((item) => item.id === id)) {
-    const newId = `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
-    list.push({ id: newId, ...settings, name, desc: '自定义接口' })
-    localStorage.setItem(CUSTOM_MODELS_KEY, JSON.stringify(list))
-    // 模板项保持为「新增入口」，不再残留上一次填写的配置
-    clearProviderSettings('custom')
-    return newId
+  let synced = false
+  let apiKeyEnv = ''
+  try {
+    const { data } = await axios.post(`${PROXY_BASE}/api/models`, {
+      id: isNew ? null : targetId,
+      name,
+      endpoint: settings.endpoint,
+      model: settings.model,
+      apiKey: settings.apiKey,
+    })
+    synced = true
+    apiKeyEnv = data.model?.apiKeyEnv || ''
+    if (data.model?.id) targetId = data.model.id
+  } catch {
+    // 代理未启动：仅保存到浏览器本地，下次保存或启动时再与服务端同步
   }
 
-  const next = list.map((item) => (item.id === id ? { ...item, ...settings, name } : item))
+  const record = {
+    id: targetId,
+    name,
+    endpoint: settings.endpoint,
+    model: settings.model,
+    apiKey: settings.apiKey,
+    apiKeyEnv,
+    desc: '自定义接口',
+  }
+  const next = isNew
+    ? [...list, record]
+    : list.map((item) =>
+        item.id === id ? { ...item, ...record, apiKeyEnv: apiKeyEnv || item.apiKeyEnv } : item,
+      )
   localStorage.setItem(CUSTOM_MODELS_KEY, JSON.stringify(next))
-  return id
+
+  if (isNew) {
+    // 模板项保持为「新增入口」，不再残留上一次填写的配置
+    clearProviderSettings('custom')
+  }
+
+  return { id: targetId, synced }
 }
 
-export function removeCustomModel(id) {
+/** 删除自定义模型：同步删除服务端配置文件记录，再清理浏览器本地 */
+export async function removeCustomModel(id) {
+  let synced = false
+  try {
+    await axios.delete(`${PROXY_BASE}/api/models/${encodeURIComponent(id)}`)
+    synced = true
+  } catch {
+    // 代理未启动时仅清理浏览器本地
+  }
   const list = loadCustomModels().filter((item) => item.id !== id)
   localStorage.setItem(CUSTOM_MODELS_KEY, JSON.stringify(list))
+  return { synced }
+}
+
+/** 启动时从服务端 models.config.json 恢复自定义模型（本地没有的才补进来） */
+export async function syncServerModels() {
+  try {
+    const { data } = await axios.get(`${PROXY_BASE}/api/models`)
+    const serverModels = Array.isArray(data?.models) ? data.models : []
+    const list = loadCustomModels()
+    const known = new Set(list.map((item) => item.id))
+    const merged = [...list]
+    let changed = false
+
+    for (const item of serverModels) {
+      if (known.has(item.id)) continue
+      merged.push({
+        id: item.id,
+        name: item.name || item.model || '自定义模型',
+        endpoint: item.endpoint || '',
+        model: item.model || '',
+        apiKey: '',
+        apiKeyEnv: item.apiKeyEnv || '',
+        desc: '自定义接口',
+      })
+      changed = true
+    }
+
+    if (changed) {
+      localStorage.setItem(CUSTOM_MODELS_KEY, JSON.stringify(merged))
+    }
+    return changed
+  } catch {
+    return false // 代理未启动时跳过
+  }
 }
 
 const emptySettings = { endpoint: '', model: '', apiKey: '' }
@@ -209,54 +290,76 @@ export function getProvider(id) {
   return { ...base, ...getProviderSettings(id) }
 }
 
+/** Key 保存在服务端的模型（apiKeyEnv 存在）只要求接口与模型名齐全 */
 export function hasApiKey(provider) {
+  if (provider.apiKeyEnv) {
+    return Boolean(provider.endpoint?.trim() && provider.model?.trim())
+  }
   return Boolean(provider.apiKey?.trim() && provider.endpoint?.trim() && provider.model?.trim())
 }
 
-/** 统一发起对话请求，返回助手回复文本 */
-export async function chatWithModel(providerId, messages) {
+/** 代理请求参数：模型选择 + 当前生效配置（自定义模型配置由浏览器传入转发） */
+function buildProxyBody(providerId, messages) {
   const provider = getProvider(providerId)
   if (!hasApiKey(provider)) {
     throw new Error(`请先在配置弹窗中设置 ${provider.name} 的接口地址、模型名和 API Key`)
   }
+  return {
+    provider: providerId,
+    messages,
+    // Key 在服务端的模型不传 config，由代理按 models.config.json 与 .env.local 解析
+    config: provider.apiKey
+      ? { endpoint: provider.endpoint, model: provider.model, apiKey: provider.apiKey }
+      : undefined,
+  }
+}
 
-  const { data } = await axios.post(
-    provider.endpoint,
-    { model: provider.model, messages, stream: false },
-    {
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${provider.apiKey}`,
-      },
-      timeout: 60_000,
-    },
+function isProxyDown(err) {
+  return (
+    (err instanceof TypeError && /fetch/i.test(err.message || '')) ||
+    err?.message === 'Network Error' ||
+    err?.code === 'ECONNREFUSED'
   )
+}
 
-  return data.choices[0].message.content
+function proxyDownError() {
+  return new Error(`无法连接本地代理服务（${PROXY_BASE}），请先在项目根目录执行 node server.js`)
+}
+
+/** 统一发起对话请求（经本地代理转发），返回助手回复文本 */
+export async function chatWithModel(providerId, messages) {
+  const body = buildProxyBody(providerId, messages)
+
+  try {
+    const { data } = await axios.post(`${PROXY_BASE}/api/chat`, body, { timeout: 60_000 })
+    return data.content
+  } catch (err) {
+    if (isProxyDown(err)) throw proxyDownError()
+    throw new Error(err?.response?.data?.error || err?.message || '请求失败，请稍后重试')
+  }
 }
 
 /**
- * 流式对话：逐段回调增量文本，返回完整回复。
- * 浏览器端只能用 fetch（axios 基于 XHR，读不到响应流），无法换成 axios。
+ * 流式对话（经本地代理转发）：逐段回调增量文本，返回完整回复。
+ * 浏览器端只能用 fetch（axios 基于 XHR，读不到响应流）。
  */
 export async function chatWithModelStream(providerId, messages, onDelta) {
-  const provider = getProvider(providerId)
-  if (!hasApiKey(provider)) {
-    throw new Error(`请先在配置弹窗中设置 ${provider.name} 的接口地址、模型名和 API Key`)
-  }
+  const body = buildProxyBody(providerId, messages)
 
-  const response = await fetch(provider.endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${provider.apiKey}`,
-    },
-    body: JSON.stringify({ model: provider.model, messages, stream: true }),
-  })
+  let response
+  try {
+    response = await fetch(`${PROXY_BASE}/api/stream`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  } catch {
+    throw proxyDownError()
+  }
 
   if (!response.ok) {
     const text = await response.text().catch(() => '')
-    throw new Error(`请求失败（HTTP ${response.status}）${text ? `：${text.slice(0, 120)}` : ''}`)
+    throw new Error(`代理请求失败（HTTP ${response.status}）${text ? `：${text.slice(0, 120)}` : ''}`)
   }
 
   const reader = response.body.getReader()
@@ -279,14 +382,17 @@ export async function chatWithModelStream(providerId, messages, onDelta) {
       const data = incoming.slice(5).trim()
       if (data === '[DONE]') continue
 
+      let chunk
       try {
-        const delta = JSON.parse(data).choices?.[0]?.delta?.content
-        if (delta) {
-          full += delta
-          onDelta?.(delta)
-        }
+        chunk = JSON.parse(data)
       } catch {
-        // 单个分片解析失败时跳过，等待下一个分片
+        continue // 单个分片解析失败时跳过，等待下一个分片
+      }
+
+      if (chunk.error) throw new Error(chunk.error)
+      if (chunk.delta) {
+        full += chunk.delta
+        onDelta?.(chunk.delta)
       }
     }
   }

@@ -6,6 +6,7 @@ import {
   removeCustomModel,
   saveCustomModel,
   saveProviderSettings,
+  syncServerModels,
 } from '../api/llm'
 
 const STORAGE_KEY = 'agent-provider'
@@ -52,21 +53,27 @@ export function saveProviderConfig(id, settings) {
   configVersion.value += 1
 }
 
-/** 自定义模型：模板项保存后新增一条，已有项则更新，并自动选中 */
-export function addCustomModel(id, settings) {
-  const finalId = saveCustomModel(id, settings)
+/** 自定义模型：模板项保存后新增一条，已有项则更新，并自动选中；返回 { id, synced } */
+export async function addCustomModel(id, settings) {
+  const saved = await saveCustomModel(id, settings)
   configVersion.value += 1
-  setProviderId(finalId)
-  return finalId
+  setProviderId(saved.id)
+  return saved
 }
 
-export function deleteCustomModel(id) {
-  removeCustomModel(id)
+export async function deleteCustomModel(id) {
+  const removed = await removeCustomModel(id)
   configVersion.value += 1
   if (currentProviderId.value === id) setProviderId('deepseek')
+  return removed
 }
 
 export function resetProviderConfig(id) {
   clearProviderSettings(id)
   configVersion.value += 1
 }
+
+// 启动时尝试从服务端 models.config.json 恢复自定义模型（代理可用时）
+syncServerModels().then((changed) => {
+  if (changed) configVersion.value += 1
+})

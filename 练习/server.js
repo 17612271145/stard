@@ -1,0 +1,289 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import * as dotenv from 'dotenv'
+import express from 'express'
+
+dotenv.config({
+  path: ['.env.local', '.env'],
+})
+
+const app = express()
+const port = process.env.PORT || 3000
+
+app.use(express.json())
+
+// 允许 Vite 开发服务器跨域调用
+app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*')
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS')
+  if (req.method === 'OPTIONS') return res.sendStatus(204)
+  next()
+})
+
+/** 自定义模型持久化：模型信息写 models.config.json，API Key 写 .env.local（不落明文到 json） */
+const CONFIG_FILE = path.resolve(process.cwd(), 'models.config.json')
+const ENV_FILE = path.resolve(process.cwd(), '.env.local')
+
+function readModelConfig() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'))
+    return Array.isArray(parsed?.models) ? parsed : { models: [] }
+  } catch {
+    return { models: [] }
+  }
+}
+
+function writeModelConfig(config) {
+  fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2))
+}
+
+/** 把 API Key 写入 .env.local（已存在则覆盖），并让当前进程立即可用 */
+function upsertEnvKey(envName, value) {
+  let content = ''
+  try {
+    content = fs.readFileSync(ENV_FILE, 'utf8')
+  } catch {
+    content = ''
+  }
+
+  const line = `${envName}=${value}`
+  const pattern = new RegExp(`^${envName}=.*$`, 'm')
+  if (pattern.test(content)) {
+    content = content.replace(pattern, line)
+  } else {
+    content = `${content.trimEnd()}\n${line}\n`
+  }
+  fs.writeFileSync(ENV_FILE, content)
+  process.env[envName] = value
+}
+
+/** 内置模型清单，与前端 src/api/llm.js 保持一致；API Key 从服务端环境变量读取 */
+const PROVIDERS = {
+  deepseek: {
+    name: 'DeepSeek',
+    endpoint: 'https://api.deepseek.com/chat/completions',
+    model: 'deepseek-chat',
+    apiKey: process.env.VITE_DEEPSEEK_API_KEY,
+  },
+  qwen: {
+    name: '通义千问',
+    endpoint: 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
+    model: 'qwen-plus',
+    apiKey: process.env.VITE_QWEN_API_KEY,
+  },
+  zhipu: {
+    name: '智谱 GLM',
+    endpoint: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
+    model: 'glm-4-flash',
+    apiKey: process.env.VITE_ZHIPU_API_KEY,
+  },
+  moonshot: {
+    name: 'Kimi',
+    endpoint: 'https://api.moonshot.cn/v1/chat/completions',
+    model: 'moonshot-v1-8k',
+    apiKey: process.env.VITE_MOONSHOT_API_KEY,
+  },
+  openai: {
+    name: 'OpenAI',
+    endpoint: 'https://api.openai.com/v1/chat/completions',
+    model: 'gpt-4o-mini',
+    apiKey: process.env.VITE_OPENAI_API_KEY,
+  },
+}
+
+/**
+ * 解析本次代理使用的模型配置：
+ * 1. 前端传入 config（浏览器里配置/新增的自定义模型）时优先使用
+ * 2. 否则按 provider id 取服务端内置清单
+ */
+function resolveProvider(providerId, config) {
+  if (config?.endpoint && config?.model && config?.apiKey) {
+    return { name: providerId, ...config }
+  }
+
+  // 配置文件里的自定义模型：Key 从 .env.local 对应的环境变量读取
+  const fromFile = readModelConfig().models.find((item) => item.id === providerId)
+  if (fromFile) {
+    const apiKey = process.env[fromFile.apiKeyEnv]
+    if (!apiKey) {
+      throw new Error(`模型 ${fromFile.name} 的 API Key 未写入服务端环境变量（${fromFile.apiKeyEnv}）`)
+    }
+    return { name: fromFile.name, endpoint: fromFile.endpoint, model: fromFile.model, apiKey }
+  }
+
+  const provider = PROVIDERS[providerId]
+  if (!provider?.apiKey) {
+    throw new Error(
+      provider
+        ? `模型 ${provider.name} 未在服务端 .env.local 中配置 API Key（${providerId} 对应的环境变量为空）`
+        : `不支持的模型：${providerId}，可用：${Object.keys(PROVIDERS).join('、')}`,
+    )
+  }
+  return provider
+}
+
+function forward(provider, messages, stream) {
+  return fetch(provider.endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${provider.apiKey}`,
+    },
+    body: JSON.stringify({ model: provider.model, messages, stream }),
+  })
+}
+
+/**
+ * 非流式代理：POST /api/chat
+ * body: { provider: 'deepseek', messages: [...], config?: { endpoint, model, apiKey } }
+ */
+app.post('/api/chat', async (req, res) => {
+  try {
+    const { provider: providerId = 'deepseek', messages = [], config } = req.body || {}
+    const provider = resolveProvider(providerId, config)
+
+    const upstream = await forward(provider, messages, false)
+    if (!upstream.ok) {
+      const text = await upstream.text().catch(() => '')
+      return res
+        .status(upstream.status)
+        .json({ error: `上游请求失败（HTTP ${upstream.status}）${text.slice(0, 200)}` })
+    }
+
+    const data = await upstream.json()
+    res.json({ content: data.choices?.[0]?.message?.content ?? '' })
+  } catch (error) {
+    res.status(500).json({ error: error?.message || '代理请求失败' })
+  }
+})
+
+/**
+ * 流式代理：POST /api/stream，SSE 返回
+ * body: { provider: 'deepseek', messages: [...], config?: { endpoint, model, apiKey } }
+ * 事件格式：data: {"delta":"..."} … data: [DONE]
+ */
+app.post('/api/stream', async (req, res) => {
+  const { provider: providerId = 'deepseek', messages = [], config } = req.body || {}
+
+  res.setHeader('Content-Type', 'text/event-stream')
+  res.setHeader('Cache-Control', 'no-cache')
+  res.setHeader('Connection', 'keep-alive')
+  res.flushHeaders()
+
+  try {
+    const provider = resolveProvider(providerId, config)
+    const upstream = await forward(provider, messages, true)
+
+    if (!upstream.ok) {
+      const text = await upstream.text().catch(() => '')
+      res.write(`data: ${JSON.stringify({ error: `上游请求失败（HTTP ${upstream.status}）${text.slice(0, 200)}` })}\n\n`)
+      return res.end()
+    }
+
+    // 读取上游 SSE 流并转发增量给前端
+    const reader = upstream.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() || ''
+
+      for (const line of lines) {
+        const incoming = line.trim()
+        if (!incoming.startsWith('data:')) continue
+
+        const payload = incoming.slice(5).trim()
+        if (payload === '[DONE]') {
+          res.write('data: [DONE]\n\n')
+          return res.end()
+        }
+
+        let delta
+        try {
+          delta = JSON.parse(payload).choices?.[0]?.delta?.content
+        } catch {
+          continue // 分片不完整时跳过，等待下一个分片
+        }
+        if (delta) res.write(`data: ${JSON.stringify({ delta })}\n\n`)
+      }
+    }
+
+    res.write('data: [DONE]\n\n')
+    res.end()
+  } catch (error) {
+    console.error('代理请求失败:', error)
+    res.write(`data: ${JSON.stringify({ error: error?.message || '代理请求失败' })}\n\n`)
+    res.end()
+  }
+})
+
+/** 查询配置文件中的自定义模型列表（前端启动恢复与展示共用，不返回明文 Key） */
+app.get('/api/models', (req, res) => {
+  res.json(readModelConfig())
+})
+
+/**
+ * 保存（新增或更新）界面配置的自定义模型：
+ * - 模型信息写入 models.config.json
+ * - API Key 写入 .env.local，json 中只记录环境变量名
+ * body: { id?, name, endpoint, model, apiKey }
+ */
+app.post('/api/models', (req, res) => {
+  try {
+    const { id, name, endpoint, model, apiKey } = req.body || {}
+    if (!endpoint || !model) {
+      return res.status(400).json({ error: '接口地址与模型名称不能为空' })
+    }
+
+    const config = readModelConfig()
+    const existing = id ? config.models.find((item) => item.id === id) : null
+    const finalId =
+      existing?.id ||
+      id ||
+      `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+    const envName = `VITE_CUSTOM_${finalId
+      .replace(/^custom-/, '')
+      .replace(/[^A-Za-z0-9]/g, '_')
+      .toUpperCase()}_API_KEY`
+
+    if (apiKey) upsertEnvKey(envName, apiKey)
+
+    const record = { id: finalId, name: name || model, endpoint, model, apiKeyEnv: envName }
+    config.models = existing
+      ? config.models.map((item) => (item.id === finalId ? record : item))
+      : [...config.models, record]
+    writeModelConfig(config)
+
+    res.json({ model: record })
+  } catch (error) {
+    res.status(500).json({ error: error?.message || '保存模型配置失败' })
+  }
+})
+
+/** 删除配置文件中的自定义模型（.env.local 中的 Key 保留，避免误删其他用途） */
+app.delete('/api/models/:id', (req, res) => {
+  const config = readModelConfig()
+  const next = config.models.filter((item) => item.id !== req.params.id)
+  if (next.length === config.models.length) {
+    return res.status(404).json({ error: '模型不存在' })
+  }
+  writeModelConfig({ models: next })
+  res.json({ ok: true })
+})
+
+app.listen(port, () => {
+  const url = `http://localhost:${port}`
+  // 终端环境：青色加粗下划线高亮 + OSC 8 可点击链接；重定向日志等场景保持纯文本
+  const highlightedUrl = process.stdout.isTTY
+    ? `\x1b]8;;${url}\x1b\\\x1b[1;4;36m${url}\x1b[0m\x1b]8;;\x1b\\`
+    : url
+
+  console.log(`\x1b[32m✔\x1b[0m 模型代理服务已启动：${highlightedUrl}`)
+  console.log(`\x1b[90m可用模型：${Object.keys(PROVIDERS).join('、')}（传 provider 指定，浏览器自定义配置以 config 传入）\x1b[0m`)
+})

@@ -87,9 +87,15 @@ async function submit() {
 
   if (isCustomTarget.value) {
     // 模板项保存后在列表累加一条；已有自定义项则原地更新
-    addCustomModel(configProviderId.value, settings)
+    const saved = await addCustomModel(configProviderId.value, settings)
     visible.value = false
-    ElMessage.success(isSavedCustom.value ? '自定义模型已更新' : '已添加到模型列表')
+    ElMessage.success(
+      saved.synced
+        ? isSavedCustom.value
+          ? '自定义模型已更新，并写入服务端配置文件'
+          : '已添加到模型列表，并写入服务端配置文件'
+        : '代理未启动，已暂存到浏览器本地',
+    )
     return
   }
 
@@ -105,10 +111,10 @@ function reset() {
   ElMessage.success('已恢复默认配置')
 }
 
-function removeCustom() {
-  deleteCustomModel(configProviderId.value)
+async function removeCustom() {
+  const removed = await deleteCustomModel(configProviderId.value)
   visible.value = false
-  ElMessage.success('已删除该自定义模型')
+  ElMessage.success(removed.synced ? '已删除该自定义模型' : '已从浏览器移除（服务端暂不可达）')
 }
 </script>
 

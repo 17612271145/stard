@@ -1,0 +1,11 @@
+{
+  "models": [
+    {
+      "id": "custom-mx5r8ol9-cww4",
+      "name": "乾坤",
+      "endpoint": "https://dashscope.qk.com/compatible-mode/v1/chat/completions",
+      "model": "QaikunAi",
+      "apiKeyEnv": "VITE_CUSTOM_MX5R8OL9_CWW4_API_KEY"
+    }
+  ]
+}

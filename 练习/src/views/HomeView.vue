@@ -75,7 +75,7 @@ const modelList = computed(() => {
       >
         <span class="entry-index">01</span>
         <span class="entry-title">文本传输</span>
-        <span class="entry-desc">一次性返回完整回复，使用 axios 发起普通 POST 请求</span>
+        <span class="entry-desc">请求经本地代理按当前模型转发，axios 一次性返回完整回复</span>
         <el-button
           type="primary"
           plain
@@ -95,7 +95,7 @@ const modelList = computed(() => {
       >
         <span class="entry-index">02</span>
         <span class="entry-title">流式传输</span>
-        <span class="entry-desc">逐字输出、边生成边显示，页面逻辑待后续补充</span>
+        <span class="entry-desc">请求经本地代理按当前模型转发，fetch 流式读取逐字输出</span>
         <el-button
           type="primary"
           plain
@@ -110,13 +110,15 @@ const modelList = computed(() => {
 
     <section class="note">
       <el-alert title="开始之前" type="info" :closable="false" show-icon>
-        <p>在项目根目录的 <code>.env.local</code> 中配置各模型的 API Key，该文件已被 Git 忽略：</p>
+        <p>1. 在项目根目录的 <code>.env.local</code> 中配置各模型的 API Key（该文件已被 Git 忽略，Key 由代理服务持有，不会暴露到浏览器）：</p>
         <pre>VITE_DEEPSEEK_API_KEY=sk-xxxxxxxx
 VITE_QWEN_API_KEY=
 VITE_ZHIPU_API_KEY=
 VITE_MOONSHOT_API_KEY=
 VITE_OPENAI_API_KEY=</pre>
-        <p>也可以点击卡片右上角的齿轮（或顶部栏齿轮）打开配置弹窗，临时修改任意模型的接口地址、模型名与 API Key，配置只保存在当前浏览器。完成后执行 <code>npm run dev</code> 启动项目。</p>
+        <p>2. 启动本地模型代理服务（默认 <code>http://localhost:3000</code>），文本传输与流式传输的请求都由它按当前选中的模型转发：</p>
+        <pre>node server.js</pre>
+        <p>3. 另开一个终端启动前端 <code>npm run dev</code>。也可以点击卡片右上角的齿轮打开配置弹窗：内置模型可不传 Key（走服务端配置），自定义模型的接口地址、模型名与 API Key 会随请求传给代理转发。</p>
       </el-alert>
     </section>
   </article>
