@@ -1,16 +1,33 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { Delete, MagicStick } from '@element-plus/icons-vue'
-import { currentProvider } from '../stores/model'
+import { ElMessage } from 'element-plus'
+import { generateImage, getProvider } from '../api/llm'
 
-// TODO: 文生图逻辑待补充（接口调用、结果渲染、参数校验等）
+/** 文生图模型信息（服务端下发，id 固定为 cogview） */
+const imageProvider = computed(() => getProvider('cogview'))
+
 const prompt = ref('')
 const size = ref('1024x1024')
 const loading = ref(false)
 const images = ref([])
+let nextId = 1
 
-function generate() {
-  // TODO: 调用文生图接口，将生成结果写入 images
+/** 调用代理接口生成图片，结果追加到网格（智谱 CogView-3-Flash） */
+async function generate() {
+  const text = prompt.value.trim()
+  if (!text || loading.value) return
+
+  loading.value = true
+  try {
+    const { url } = await generateImage(text, size.value)
+    images.value.unshift({ id: nextId++, url, prompt: text, size: size.value })
+    ElMessage.success('图片生成成功')
+  } catch (err) {
+    ElMessage.error(err?.message || '图像生成失败，请稍后重试')
+  } finally {
+    loading.value = false
+  }
 }
 
 function clearResult() {
@@ -20,37 +37,50 @@ function clearResult() {
 
 <template>
   <div class="image-gen-page">
-    <!-- 生成参数 -->
+    <!-- 当前模型与生成参数 -->
     <el-card shadow="never" class="model-card">
       <template #header>
         <div class="model-head">
-          <el-button size="small" text :icon="Delete" @click="clearResult">清空结果</el-button>
+          <el-button size="small" text :icon="Delete" :disabled="loading" @click="clearResult">
+            清空结果
+          </el-button>
         </div>
       </template>
 
       <el-descriptions :column="1" size="small" border class="model-meta">
-        <el-descriptions-item label="模型">{{ currentProvider.model || '未设置' }}</el-descriptions-item>
-        <el-descriptions-item label="接口">{{ currentProvider.endpoint || '未设置' }}</el-descriptions-item>
+        <el-descriptions-item label="模型">{{ imageProvider.model || '未设置' }}</el-descriptions-item>
+        <el-descriptions-item label="接口">{{ imageProvider.endpoint || '未设置' }}</el-descriptions-item>
       </el-descriptions>
 
       <div class="gen-options">
         <div class="option-item">
           <span class="option-label">图片尺寸</span>
-          <el-select v-model="size" class="option-select">
-            <el-option label="1024 × 1024" value="1024x1024" />
-            <el-option label="768 × 512" value="768x512" />
-            <el-option label="512 × 768" value="512x768" />
+          <el-select v-model="size" class="option-select" :disabled="loading">
+            <el-option label="1024 × 1024（方形）" value="1024x1024" />
+            <el-option label="1152 × 864（横版）" value="1152x864" />
+            <el-option label="864 × 1152（竖版）" value="864x1152" />
           </el-select>
         </div>
       </div>
     </el-card>
 
     <!-- 生成结果 -->
-    <section class="result">
+    <section v-loading="loading" class="result">
       <div v-if="!images.length && !loading" class="empty">
         <el-empty description="输入提示词并点击生成，结果将展示在这里" :image-size="60" />
       </div>
-      <!-- TODO: 生成结果网格待补充，images 有数据后逐张渲染 -->
+
+      <div v-for="item in images" :key="item.id" class="result-item">
+        <el-image
+          class="result-img"
+          :src="item.url"
+          fit="cover"
+          :preview-src-list="[item.url]"
+          preview-teleported
+          hide-on-click-modal
+        />
+        <p class="result-prompt" :title="item.prompt">{{ item.prompt }}</p>
+      </div>
     </section>
 
     <!-- 提示词输入 -->
@@ -123,7 +153,7 @@ function clearResult() {
 }
 
 .option-select {
-  width: 160px;
+  width: 180px;
 }
 
 /* 与对话页 conversation 同款结果容器 */
@@ -138,11 +168,37 @@ function clearResult() {
   padding: 20px;
   background: var(--color-surface-soft);
   border-radius: 12px;
-  place-items: center;
+  align-content: start;
 }
 
 .empty {
   grid-column: 1 / -1;
+  display: grid;
+  place-items: center;
+}
+
+.result-item {
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.result-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  cursor: zoom-in;
+}
+
+.result-prompt {
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--color-muted);
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 与对话页 composer 同款输入区 */

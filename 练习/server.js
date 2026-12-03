@@ -25,6 +25,19 @@ app.use((req, res, next) => {
 const CONFIG_FILE = path.resolve(process.cwd(), 'models.config.json')
 const ENV_FILE = path.resolve(process.cwd(), '.env.local')
 
+/** .env.local 变更时热重载环境变量（新增/修改 Key 立即生效，无需重启服务） */
+fs.watchFile(ENV_FILE, { interval: 1000 }, () => {
+  try {
+    const parsed = dotenv.parse(fs.readFileSync(ENV_FILE))
+    for (const [key, value] of Object.entries(parsed)) {
+      process.env[key] = value
+    }
+    console.log('[server] .env.local 已重新加载')
+  } catch {
+    // 编辑器保存瞬间文件可能为空，等待下一次轮询恢复
+  }
+})
+
 function readModelConfig() {
   try {
     const parsed = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'))
@@ -238,6 +251,60 @@ app.post('/api/stream', async (req, res) => {
   }
 })
 
+/** 文生图模型：智谱 CogView-3-Flash，独立于聊天模型清单，Key 从 .env.local 实时读取 */
+const IMAGE_MODEL = {
+  name: '智谱 CogView-3-Flash',
+  model: 'cogview-3-flash',
+  endpoint: 'https://open.bigmodel.cn/api/paas/v4/images/generations',
+  envKey: 'VITE_COGVIEW_API_KEY',
+}
+
+/**
+ * 文生图代理：POST /api/image
+ * body: { prompt, size? }，返回 { url, model }（图片地址由智谱托管，直接回给前端展示）
+ */
+app.post('/api/image', async (req, res) => {
+  try {
+    const { prompt, size = '1024x1024' } = req.body || {}
+    if (!prompt?.trim()) {
+      return res.status(400).json({ error: '提示词不能为空' })
+    }
+
+    const apiKey = process.env[IMAGE_MODEL.envKey]
+    if (!apiKey) {
+      return res
+        .status(500)
+        .json({ error: `文生图未配置 API Key，请在服务端 .env.local 中设置 ${IMAGE_MODEL.envKey}` })
+    }
+
+    const upstream = await fetch(IMAGE_MODEL.endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({ model: IMAGE_MODEL.model, prompt: prompt.trim(), size }),
+    })
+
+    if (!upstream.ok) {
+      const text = await upstream.text().catch(() => '')
+      return res
+        .status(upstream.status)
+        .json({ error: `图像生成失败（HTTP ${upstream.status}）${text.slice(0, 200)}` })
+    }
+
+    const data = await upstream.json()
+    const url = data.data?.[0]?.url
+    if (!url) {
+      return res.status(500).json({ error: '图像生成成功但未返回图片地址' })
+    }
+    res.json({ url, model: IMAGE_MODEL.model })
+  } catch (error) {
+    console.error('图像生成失败:', error)
+    res.status(500).json({ error: error?.message || '图像生成失败' })
+  }
+})
+
 /** 查询模型列表：内置（含覆盖配置、排除已删除项）+ 配置文件自定义模型，前端页面展示的唯一来源（不返回明文 Key） */
 app.get('/api/models', (req, res) => {
   const config = readModelConfig()
@@ -265,7 +332,17 @@ app.get('/api/models', (req, res) => {
     configured: Boolean(process.env[item.apiKeyEnv]),
     apiKeyEnv: item.apiKeyEnv,
   }))
-  res.json({ models: [...builtIn, ...custom] })
+  // 文生图模型：type=image，前端展示但不作为对话模型
+  const imageModel = {
+    id: 'cogview',
+    name: '智谱 CogView',
+    model: IMAGE_MODEL.model,
+    endpoint: IMAGE_MODEL.endpoint,
+    desc: '文生图 · CogView-3-Flash',
+    type: 'image',
+    configured: Boolean(process.env[IMAGE_MODEL.envKey]),
+  }
+  res.json({ models: [...builtIn, ...custom, imageModel] })
 })
 
 /**

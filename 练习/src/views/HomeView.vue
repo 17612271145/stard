@@ -19,17 +19,30 @@ const modelList = computed(() => {
   void configVersion.value
   return allProviders.value.map((item) => {
     const effective = getProvider(item.id)
+    const isImage = effective.type === 'image'
     return {
       id: item.id,
       name: item.name,
       model: effective.model || item.desc,
       configured: hasApiKey(effective),
       active: item.id === currentProviderId.value,
-      removable: item.id !== 'custom',
+      isImage,
+      // 文生图模型不可删除、不走对话配置弹窗
+      removable: item.id !== 'custom' && !isImage,
+      configurable: !isImage,
       custom: isCustomModelId(item.id),
     }
   })
 })
+
+/** 卡片点击：文生图模型进入文生图页，其余切换为当前对话模型 */
+function onCardClick(item) {
+  if (item.isImage) {
+    router.push('/image-gen')
+    return
+  }
+  setProviderId(item.id)
+}
 
 async function removeModel(item) {
   const tip = item.custom
@@ -86,9 +99,10 @@ async function removeModel(item) {
           class="model-chip"
           :class="{ active: item.active }"
           :body-style="{ padding: '14px' }"
-          @click="setProviderId(item.id)"
+          @click="onCardClick(item)"
         >
           <el-button
+            v-if="item.configurable"
             class="chip-config"
             text
             :icon="Setting"
@@ -105,9 +119,12 @@ async function removeModel(item) {
           />
           <span class="chip-name">{{ item.name }}</span>
           <span class="chip-model">{{ item.model }}</span>
-          <el-tag class="chip-tag" size="small" effect="plain" :type="item.configured ? 'success' : 'info'">
-            {{ item.configured ? '已配置' : '未配置' }}
-          </el-tag>
+          <div class="chip-tags">
+            <el-tag v-if="item.isImage" size="small" effect="plain" type="warning">文生图</el-tag>
+            <el-tag size="small" effect="plain" :type="item.configured ? 'success' : 'info'">
+              {{ item.configured ? '已配置' : '未配置' }}
+            </el-tag>
+          </div>
         </el-card>
       </div>
     </section>
@@ -266,8 +283,10 @@ VITE_OPENAI_API_KEY=</pre>
   word-break: break-all;
 }
 
-.chip-tag {
+.chip-tags {
   margin-top: auto;
+  display: flex;
+  gap: 6px;
 }
 
 .entries {

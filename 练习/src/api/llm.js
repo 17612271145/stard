@@ -128,6 +128,9 @@ export async function removeModelOverride(id) {
 /** 代理请求参数：只传模型选择，接口地址、模型名、Key 全部由服务端解析 */
 function buildProxyBody(providerId, messages) {
   const provider = getProvider(providerId)
+  if (provider.type === 'image') {
+    throw new Error('当前选择的是文生图模型，请在顶部下拉切换为对话模型后再发送消息')
+  }
   if (!hasApiKey(provider)) {
     throw new Error(
       `模型 ${provider.name} 尚未配置完整：请在配置弹窗完善接口地址与模型名，API Key 由服务端 .env.local 提供`,
@@ -220,4 +223,19 @@ export async function chatWithModelStream(providerId, messages, onDelta) {
   }
 
   return full
+}
+
+/** 文生图（经本地代理调用智谱 CogView-3-Flash），返回 { url, model } */
+export async function generateImage(prompt, size = '1024x1024') {
+  try {
+    const { data } = await axios.post(
+      `${PROXY_BASE}/api/image`,
+      { prompt, size },
+      { timeout: 120_000 },
+    )
+    return data
+  } catch (err) {
+    if (isProxyDown(err)) throw proxyDownError()
+    throw new Error(err?.response?.data?.error || err?.message || '图像生成失败，请稍后重试')
+  }
 }
