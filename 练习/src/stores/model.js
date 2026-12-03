@@ -1,12 +1,11 @@
 import { computed, ref } from 'vue'
 import {
-  clearProviderSettings,
+  deleteModel,
+  fetchModels,
   getAllProviders,
   getProvider,
-  removeCustomModel,
-  saveCustomModel,
-  saveProviderSettings,
-  syncServerModels,
+  removeModelOverride,
+  saveModelConfig,
 } from '../api/llm'
 
 const STORAGE_KEY = 'agent-provider'
@@ -14,7 +13,7 @@ const STORAGE_KEY = 'agent-provider'
 /** 版本号：配置变化后触发所有视图刷新 */
 export const configVersion = ref(0)
 
-/** 全部可选模型（内置 + 累加的自定义模型），随配置变化刷新 */
+/** 全部可选模型（服务端接口下发 + 「自定义」新增入口），随配置变化刷新 */
 export const allProviders = computed(() => {
   void configVersion.value
   return getAllProviders()
@@ -22,10 +21,8 @@ export const allProviders = computed(() => {
 
 const saved = localStorage.getItem(STORAGE_KEY)
 
-/** 全局选中的模型 id，写入 localStorage 持久化 */
-export const currentProviderId = ref(
-  saved && getAllProviders().some((item) => item.id === saved) ? saved : 'deepseek',
-)
+/** 全局选中的模型 id，写入 localStorage 持久化（列表加载完成后再校正有效性） */
+export const currentProviderId = ref(saved || 'deepseek')
 
 export const currentProvider = computed(() => {
   void configVersion.value
@@ -38,7 +35,6 @@ export function setProviderId(id) {
   localStorage.setItem(STORAGE_KEY, id)
 }
 
-/** 配置弹窗状态：任意页面都能打开，可指定要配置的模型 */
 export const configDialogVisible = ref(false)
 export const configProviderId = ref('deepseek')
 
@@ -47,33 +43,45 @@ export function openProviderConfig(id) {
   configDialogVisible.value = true
 }
 
-/** 内置模型：覆盖式保存到本地缓存 */
-export function saveProviderConfig(id, settings) {
-  saveProviderSettings(id, settings)
+/** 拉取最新模型列表并触发视图刷新 */
+async function refreshModels() {
+  await fetchModels()
   configVersion.value += 1
 }
 
-/** 自定义模型：模板项保存后新增一条，已有项则更新，并自动选中；返回 { id, synced } */
+/** 保存模型配置（内置覆盖 / 自定义更新 / 新增自定义），全部持久化到服务端；返回 { id, synced } */
+export async function saveProviderConfig(id, settings) {
+  const saved = await saveModelConfig(id, settings)
+  await refreshModels()
+  return saved
+}
+
+/** 新增自定义模型并自动选中；返回 { id, synced } */
 export async function addCustomModel(id, settings) {
-  const saved = await saveCustomModel(id, settings)
-  configVersion.value += 1
+  const saved = await saveProviderConfig(id, settings)
   setProviderId(saved.id)
   return saved
 }
 
+/** 删除自定义模型；返回 { synced } */
 export async function deleteCustomModel(id) {
-  const removed = await removeCustomModel(id)
-  configVersion.value += 1
+  const removed = await deleteModel(id)
+  await refreshModels()
   if (currentProviderId.value === id) setProviderId('deepseek')
   return removed
 }
 
-export function resetProviderConfig(id) {
-  clearProviderSettings(id)
-  configVersion.value += 1
+/** 恢复内置模型默认配置（删除服务端覆盖配置）；返回 { synced } */
+export async function resetProviderConfig(id) {
+  const result = await removeModelOverride(id)
+  await refreshModels()
+  return result
 }
 
-// 启动时尝试从服务端 models.config.json 恢复自定义模型（代理可用时）
-syncServerModels().then((changed) => {
-  if (changed) configVersion.value += 1
+// 启动时从服务端查询模型列表，页面展示的全部模型都来自该接口
+refreshModels().then(() => {
+  // 列表加载后校正选中项：缓存的模型已被删除时回退默认
+  if (!getAllProviders().some((item) => item.id === currentProviderId.value)) {
+    setProviderId('deepseek')
+  }
 })

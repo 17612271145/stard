@@ -7,5 +7,13 @@
       "model": "QaikunAi",
       "apiKeyEnv": "VITE_CUSTOM_MX5R8OL9_CWW4_API_KEY"
     }
-  ]
+  ],
+  "overrides": {
+    "openai": {
+      "name": "OpenAI",
+      "endpoint": "https://api.openai.com/v1/chat/completions",
+      "model": "gpt-4o-mini",
+      "apiKeyEnv": "VITE_CUSTOM_OPENAI_API_KEY"
+    }
+  }
 }

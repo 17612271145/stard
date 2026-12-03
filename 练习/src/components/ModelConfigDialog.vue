@@ -4,11 +4,9 @@ import { ElMessage } from 'element-plus'
 import {
   getProvider,
   getProviderSettings,
-  hasProviderSettings,
   isCustomModelId,
 } from '../api/llm'
 import {
-  addCustomModel,
   configDialogVisible,
   configProviderId,
   configVersion,
@@ -56,7 +54,7 @@ const isSavedCustom = computed(() => isCustomModelId(configProviderId.value))
 
 const overridden = computed(() => {
   void configVersion.value
-  return hasProviderSettings(configProviderId.value)
+  return Boolean(getProvider(configProviderId.value)?.overridden)
 })
 
 const rules = {
@@ -85,36 +83,52 @@ async function submit() {
     apiKey: apiKey.value.trim(),
   }
 
-  if (isCustomTarget.value) {
-    // 模板项保存后在列表累加一条；已有自定义项则原地更新
-    const saved = await addCustomModel(configProviderId.value, settings)
-    visible.value = false
-    ElMessage.success(
-      saved.synced
-        ? isSavedCustom.value
-          ? '自定义模型已更新，并写入服务端配置文件'
-          : '已添加到模型列表，并写入服务端配置文件'
-        : '代理未启动，已暂存到浏览器本地',
-    )
-    return
-  }
+  // 内置模型保存覆盖配置、自定义模型新增/更新，全部持久化到服务端
+  try {
+    const saved = await saveProviderConfig(configProviderId.value, settings)
+    if (!saved.synced) {
+      ElMessage.error('代理未启动，配置未能保存到服务端，请先执行 npm run dev')
+      return
+    }
 
-  saveProviderConfig(configProviderId.value, settings)
-  visible.value = false
-  ElMessage.success(`${providerName.value} 配置已保存到本地浏览器`)
+    visible.value = false
+    if (isCustomTarget.value) {
+      ElMessage.success(isSavedCustom.value ? '自定义模型已更新' : '已添加到模型列表')
+    } else {
+      ElMessage.success(`${providerName.value} 配置已保存到服务端`)
+    }
+  } catch (err) {
+    ElMessage.error(err?.message || '保存模型配置失败')
+  }
 }
 
-function reset() {
-  resetProviderConfig(configProviderId.value)
-  fillForm(configProviderId.value)
-  formRef.value?.clearValidate()
-  ElMessage.success('已恢复默认配置')
+async function reset() {
+  try {
+    const result = await resetProviderConfig(configProviderId.value)
+    if (!result.synced) {
+      ElMessage.error('代理未启动，恢复默认失败')
+      return
+    }
+    fillForm(configProviderId.value)
+    formRef.value?.clearValidate()
+    ElMessage.success('已恢复默认配置')
+  } catch (err) {
+    ElMessage.error(err?.message || '恢复默认配置失败')
+  }
 }
 
 async function removeCustom() {
-  const removed = await deleteCustomModel(configProviderId.value)
-  visible.value = false
-  ElMessage.success(removed.synced ? '已删除该自定义模型' : '已从浏览器移除（服务端暂不可达）')
+  try {
+    const removed = await deleteCustomModel(configProviderId.value)
+    if (!removed.synced) {
+      ElMessage.error('代理未启动，删除失败')
+      return
+    }
+    visible.value = false
+    ElMessage.success('已删除该自定义模型')
+  } catch (err) {
+    ElMessage.error(err?.message || '删除模型失败')
+  }
 }
 </script>
 

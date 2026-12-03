@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowRight, Setting } from '@element-plus/icons-vue'
-import { getProvider, hasApiKey } from '../api/llm'
+import { getProvider, hasApiKey, modelsLoading } from '../api/llm'
 import {
   allProviders,
   configVersion,
@@ -40,7 +40,16 @@ const modelList = computed(() => {
         <h2>已接入的大模型 API</h2>
         <span class="hint">点击卡片切换 · 齿轮配置（自定义保存后会新增一项）</span>
       </div>
-      <div class="model-grid">
+      <el-alert
+        v-if="!modelList.length"
+        title="暂未获取到模型列表"
+        description="模型列表由本地代理服务提供，请先执行 npm run dev 同时启动代理与前端，启动后自动加载。"
+        type="warning"
+        :closable="false"
+        show-icon
+        class="models-alert"
+      />
+      <div v-loading="modelsLoading" class="model-grid">
         <el-card
           v-for="item in modelList"
           :key="item.id"
@@ -163,6 +172,10 @@ VITE_OPENAI_API_KEY=</pre>
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: 12px;
+}
+
+.models-alert {
+  margin-bottom: 12px;
 }
 
 .model-chip {

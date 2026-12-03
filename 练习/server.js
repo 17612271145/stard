@@ -58,45 +58,46 @@ function upsertEnvKey(envName, value) {
   process.env[envName] = value
 }
 
-/** 内置模型清单，与前端 src/api/llm.js 保持一致；API Key 从服务端环境变量读取 */
+/** 内置模型清单：页面展示与代理转发共用；API Key 从服务端环境变量实时读取 */
 const PROVIDERS = {
   deepseek: {
     name: 'DeepSeek',
-    endpoint: 'https://api.deepseek.com/chat/completions',
     model: 'deepseek-chat',
-    apiKey: process.env.VITE_DEEPSEEK_API_KEY,
+    endpoint: 'https://api.deepseek.com/chat/completions',
+    desc: '深度求索',
+    envKey: 'VITE_DEEPSEEK_API_KEY',
   },
   qwen: {
     name: '通义千问',
-    endpoint: 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
     model: 'qwen-plus',
-    apiKey: process.env.VITE_QWEN_API_KEY,
+    endpoint: 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
+    desc: '阿里云百炼',
+    envKey: 'VITE_QWEN_API_KEY',
   },
   zhipu: {
     name: '智谱 GLM',
-    endpoint: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
     model: 'glm-4-flash',
-    apiKey: process.env.VITE_ZHIPU_API_KEY,
+    endpoint: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
+    desc: '智谱 AI',
+    envKey: 'VITE_ZHIPU_API_KEY',
   },
   moonshot: {
     name: 'Kimi',
-    endpoint: 'https://api.moonshot.cn/v1/chat/completions',
     model: 'moonshot-v1-8k',
-    apiKey: process.env.VITE_MOONSHOT_API_KEY,
+    endpoint: 'https://api.moonshot.cn/v1/chat/completions',
+    desc: '月之暗面',
+    envKey: 'VITE_MOONSHOT_API_KEY',
   },
   openai: {
     name: 'OpenAI',
-    endpoint: 'https://api.openai.com/v1/chat/completions',
     model: 'gpt-4o-mini',
-    apiKey: process.env.VITE_OPENAI_API_KEY,
+    endpoint: 'https://api.openai.com/v1/chat/completions',
+    desc: 'OpenAI 官方',
+    envKey: 'VITE_OPENAI_API_KEY',
   },
 }
 
-/**
- * 解析本次代理使用的模型配置：
- * 1. 前端传入 config（浏览器里配置/新增的自定义模型）时优先使用
- * 2. 否则按 provider id 取服务端内置清单
- */
+/** 解析本次代理使用的模型配置：config 直传 → 配置文件自定义模型 → 内置清单（含覆盖配置） */
 function resolveProvider(providerId, config) {
   if (config?.endpoint && config?.model && config?.apiKey) {
     return { name: providerId, ...config }
@@ -113,14 +114,24 @@ function resolveProvider(providerId, config) {
   }
 
   const provider = PROVIDERS[providerId]
-  if (!provider?.apiKey) {
-    throw new Error(
-      provider
-        ? `模型 ${provider.name} 未在服务端 .env.local 中配置 API Key（${providerId} 对应的环境变量为空）`
-        : `不支持的模型：${providerId}，可用：${Object.keys(PROVIDERS).join('、')}`,
-    )
+  if (provider) {
+    // 内置模型的覆盖配置优先，其次默认清单
+    const o = readModelConfig().overrides?.[providerId]
+    const apiKey = process.env[o?.apiKeyEnv || provider.envKey]
+    if (!apiKey) {
+      throw new Error(
+        `模型 ${o?.name || provider.name} 未在服务端 .env.local 中配置 API Key（${o?.apiKeyEnv || provider.envKey}）`,
+      )
+    }
+    return {
+      name: o?.name || provider.name,
+      endpoint: o?.endpoint || provider.endpoint,
+      model: o?.model || provider.model,
+      apiKey,
+    }
   }
-  return provider
+
+  throw new Error(`不支持的模型：${providerId}，可用：${Object.keys(PROVIDERS).join('、')}`)
 }
 
 function forward(provider, messages, stream) {
@@ -223,16 +234,38 @@ app.post('/api/stream', async (req, res) => {
   }
 })
 
-/** 查询配置文件中的自定义模型列表（前端启动恢复与展示共用，不返回明文 Key） */
+/** 查询模型列表：内置（含覆盖配置）+ 配置文件自定义模型，前端页面展示的唯一来源（不返回明文 Key） */
 app.get('/api/models', (req, res) => {
-  res.json(readModelConfig())
+  const config = readModelConfig()
+  const builtIn = Object.entries(PROVIDERS).map(([id, p]) => {
+    const o = config.overrides?.[id]
+    return {
+      id,
+      name: o?.name || p.name,
+      model: o?.model || p.model,
+      endpoint: o?.endpoint || p.endpoint,
+      desc: p.desc,
+      configured: Boolean(process.env[o?.apiKeyEnv || p.envKey]),
+      overridden: Boolean(o),
+    }
+  })
+  const custom = config.models.map((item) => ({
+    id: item.id,
+    name: item.name,
+    model: item.model,
+    endpoint: item.endpoint,
+    desc: '自定义接口',
+    configured: Boolean(process.env[item.apiKeyEnv]),
+    apiKeyEnv: item.apiKeyEnv,
+  }))
+  res.json({ models: [...builtIn, ...custom] })
 })
 
 /**
- * 保存（新增或更新）界面配置的自定义模型：
- * - 模型信息写入 models.config.json
- * - API Key 写入 .env.local，json 中只记录环境变量名
- * body: { id?, name, endpoint, model, apiKey }
+ * 保存模型配置（全部持久化到服务端）：
+ * - 内置模型：写 overrides 覆盖配置（恢复默认即可回退），Key 写独立环境变量
+ * - 自定义模型：写 models 列表，Key 写 .env.local，json 中只记录环境变量名
+ * body: { id, name, endpoint, model, apiKey }
  */
 app.post('/api/models', (req, res) => {
   try {
@@ -242,6 +275,39 @@ app.post('/api/models', (req, res) => {
     }
 
     const config = readModelConfig()
+    config.overrides = config.overrides || {}
+
+    // 内置模型：保存为覆盖配置
+    if (PROVIDERS[id]) {
+      let apiKeyEnv = config.overrides[id]?.apiKeyEnv
+      if (apiKey) {
+        apiKeyEnv = `VITE_OVERRIDE_${id.replace(/[^A-Za-z0-9]/g, '_').toUpperCase()}_API_KEY`
+        upsertEnvKey(apiKeyEnv, apiKey)
+      }
+
+      const override = {
+        name: name || model,
+        endpoint,
+        model,
+        ...(apiKeyEnv ? { apiKeyEnv } : {}),
+      }
+      config.overrides[id] = override
+      writeModelConfig(config)
+
+      return res.json({
+        model: {
+          id,
+          name: override.name,
+          model: override.model,
+          endpoint: override.endpoint,
+          desc: PROVIDERS[id].desc,
+          configured: Boolean(process.env[override.apiKeyEnv || PROVIDERS[id].envKey]),
+          overridden: true,
+        },
+      })
+    }
+
+    // 自定义模型：新增或更新 models 列表
     const existing = id ? config.models.find((item) => item.id === id) : null
     const finalId =
       existing?.id ||
@@ -264,6 +330,17 @@ app.post('/api/models', (req, res) => {
   } catch (error) {
     res.status(500).json({ error: error?.message || '保存模型配置失败' })
   }
+})
+
+/** 恢复内置模型默认配置：删除覆盖配置（.env.local 中的 Key 保留，避免误删） */
+app.delete('/api/models/:id/override', (req, res) => {
+  const config = readModelConfig()
+  if (!config.overrides?.[req.params.id]) {
+    return res.status(404).json({ error: '该模型没有覆盖配置' })
+  }
+  delete config.overrides[req.params.id]
+  writeModelConfig(config)
+  res.json({ ok: true })
 })
 
 /** 删除配置文件中的自定义模型（.env.local 中的 Key 保留，避免误删其他用途） */
