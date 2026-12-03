@@ -1,11 +1,9 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { Delete, MagicStick } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { generateImage, getProvider } from '../api/llm'
-
-/** 文生图模型信息（服务端下发，id 固定为 cogview） */
-const imageProvider = computed(() => getProvider('cogview'))
+import { currentProvider, currentProviderId } from '../stores/model'
+import { generateImage } from '../api/llm'
 
 const prompt = ref('')
 const size = ref('1024x1024')
@@ -20,7 +18,7 @@ async function generate() {
 
   loading.value = true
   try {
-    const { url } = await generateImage(text, size.value)
+    const { url } = await generateImage(currentProviderId.value, text, size.value)
     images.value.unshift({ id: nextId++, url, prompt: text, size: size.value })
     ElMessage.success('图片生成成功')
   } catch (err) {
@@ -48,8 +46,8 @@ function clearResult() {
       </template>
 
       <el-descriptions :column="1" size="small" border class="model-meta">
-        <el-descriptions-item label="模型">{{ imageProvider.model || '未设置' }}</el-descriptions-item>
-        <el-descriptions-item label="接口">{{ imageProvider.endpoint || '未设置' }}</el-descriptions-item>
+        <el-descriptions-item label="模型">{{ currentProvider.model || '未设置' }}</el-descriptions-item>
+        <el-descriptions-item label="接口">{{ currentProvider.endpoint || '未设置' }}</el-descriptions-item>
       </el-descriptions>
 
       <div class="gen-options">

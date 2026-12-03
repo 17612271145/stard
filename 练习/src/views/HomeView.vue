@@ -19,30 +19,19 @@ const modelList = computed(() => {
   void configVersion.value
   return allProviders.value.map((item) => {
     const effective = getProvider(item.id)
-    const isImage = effective.type === 'image'
     return {
       id: item.id,
       name: item.name,
       model: effective.model || item.desc,
       configured: hasApiKey(effective),
       active: item.id === currentProviderId.value,
-      isImage,
-      // 文生图模型不可删除、不走对话配置弹窗
-      removable: item.id !== 'custom' && !isImage,
-      configurable: !isImage,
+      isImage: effective.type === 'image',
+      // 所有已接入模型统一支持配置与删除
+      removable: item.id !== 'custom',
       custom: isCustomModelId(item.id),
     }
   })
 })
-
-/** 卡片点击：文生图模型进入文生图页，其余切换为当前对话模型 */
-function onCardClick(item) {
-  if (item.isImage) {
-    router.push('/image-gen')
-    return
-  }
-  setProviderId(item.id)
-}
 
 async function removeModel(item) {
   const tip = item.custom
@@ -99,10 +88,9 @@ async function removeModel(item) {
           class="model-chip"
           :class="{ active: item.active }"
           :body-style="{ padding: '14px' }"
-          @click="onCardClick(item)"
+          @click="setProviderId(item.id)"
         >
           <el-button
-            v-if="item.configurable"
             class="chip-config"
             text
             :icon="Setting"

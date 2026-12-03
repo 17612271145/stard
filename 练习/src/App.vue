@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import {
   ArrowDown,
   ChatDotRound,
@@ -22,7 +22,6 @@ import {
 import ModelConfigDialog from './components/ModelConfigDialog.vue'
 
 const route = useRoute()
-const router = useRouter()
 const sidebarOpen = ref(false)
 const collapsed = ref(false)
 const keyword = ref('')
@@ -74,7 +73,7 @@ const pageTitle = computed(() => route.meta.title || '首页概览')
 
 /**
  * 顶部下拉与首页「已接入的大模型 API」共用同一份接口数据（allProviders）。
- * 「自定义」只是首页配置弹窗的新增入口，不出现在模型选择里；文生图模型可正常选中。
+ * 「自定义」只是首页配置弹窗的新增入口，不出现在模型选择里；所有模型统一切换。
  */
 const modelOptions = computed(() =>
   allProviders.value
@@ -84,20 +83,8 @@ const modelOptions = computed(() =>
 
 const selectedProvider = computed({
   get: () => currentProviderId.value,
-  set: (id) => {
-    setProviderId(id)
-    // 选中图像模型时直接进入文生图页
-    if (allProviders.value.find((item) => item.id === id)?.type === 'image') {
-      router.push('/image-gen')
-    }
-  },
+  set: (id) => setProviderId(id),
 })
-
-function onKeyStatusClick() {
-  // 文生图模型由服务端固定配置，不走对话模型的配置弹窗
-  if (currentProvider.value?.type === 'image') return
-  openProviderConfig(currentProviderId.value)
-}
 </script>
 
 <template>
@@ -171,17 +158,14 @@ function onKeyStatusClick() {
         <span class="topbar-title">{{ pageTitle }}</span>
 
         <div class="topbar-right">
-          <el-tooltip
-            :content="currentProvider?.type === 'image' ? '文生图模型由服务端配置' : '点击配置当前模型'"
-            placement="bottom"
-          >
+          <el-tooltip content="点击配置当前模型" placement="bottom">
             <el-tag
               class="key-status"
               :type="hasApiKey(currentProvider) ? 'success' : 'danger'"
               size="small"
               effect="plain"
               round
-              @click="onKeyStatusClick"
+              @click="openProviderConfig(currentProviderId)"
             >
               {{ hasApiKey(currentProvider) ? '已配置' : '未配置' }}
             </el-tag>

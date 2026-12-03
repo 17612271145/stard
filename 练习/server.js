@@ -108,6 +108,14 @@ const PROVIDERS = {
     desc: 'OpenAI 官方',
     envKey: 'VITE_OPENAI_API_KEY',
   },
+  cogview: {
+    name: '智谱 CogView',
+    model: 'cogview-3-flash',
+    endpoint: 'https://open.bigmodel.cn/api/paas/v4/images/generations',
+    desc: '文生图 · CogView-3-Flash',
+    type: 'image',
+    envKey: 'VITE_COGVIEW_API_KEY',
+  },
 }
 
 /** 解析本次代理使用的模型配置：config 直传 → 配置文件自定义模型 → 内置清单（含覆盖配置） */
@@ -251,39 +259,26 @@ app.post('/api/stream', async (req, res) => {
   }
 })
 
-/** 文生图模型：智谱 CogView-3-Flash，独立于聊天模型清单，Key 从 .env.local 实时读取 */
-const IMAGE_MODEL = {
-  name: '智谱 CogView-3-Flash',
-  model: 'cogview-3-flash',
-  endpoint: 'https://open.bigmodel.cn/api/paas/v4/images/generations',
-  envKey: 'VITE_COGVIEW_API_KEY',
-}
-
 /**
  * 文生图代理：POST /api/image
- * body: { prompt, size? }，返回 { url, model }（图片地址由智谱托管，直接回给前端展示）
+ * body: { provider, prompt, size? } —— 与对话一样由服务端按 provider 解析模型配置
+ * 返回 { url, model }（图片地址由上游托管，直接回给前端展示）
  */
 app.post('/api/image', async (req, res) => {
   try {
-    const { prompt, size = '1024x1024' } = req.body || {}
+    const { prompt, size = '1024x1024', provider: providerId = 'cogview' } = req.body || {}
     if (!prompt?.trim()) {
       return res.status(400).json({ error: '提示词不能为空' })
     }
 
-    const apiKey = process.env[IMAGE_MODEL.envKey]
-    if (!apiKey) {
-      return res
-        .status(500)
-        .json({ error: `文生图未配置 API Key，请在服务端 .env.local 中设置 ${IMAGE_MODEL.envKey}` })
-    }
-
-    const upstream = await fetch(IMAGE_MODEL.endpoint, {
+    const provider = resolveProvider(providerId)
+    const upstream = await fetch(provider.endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${provider.apiKey}`,
       },
-      body: JSON.stringify({ model: IMAGE_MODEL.model, prompt: prompt.trim(), size }),
+      body: JSON.stringify({ model: provider.model, prompt: prompt.trim(), size }),
     })
 
     if (!upstream.ok) {
@@ -298,7 +293,7 @@ app.post('/api/image', async (req, res) => {
     if (!url) {
       return res.status(500).json({ error: '图像生成成功但未返回图片地址' })
     }
-    res.json({ url, model: IMAGE_MODEL.model })
+    res.json({ url, model: provider.model })
   } catch (error) {
     console.error('图像生成失败:', error)
     res.status(500).json({ error: error?.message || '图像生成失败' })
@@ -319,6 +314,7 @@ app.get('/api/models', (req, res) => {
       model: o?.model || p.model,
       endpoint: o?.endpoint || p.endpoint,
       desc: p.desc,
+      type: p.type || 'chat',
       configured: Boolean(process.env[o?.apiKeyEnv || p.envKey]),
       overridden: Boolean(o),
     }
@@ -332,17 +328,7 @@ app.get('/api/models', (req, res) => {
     configured: Boolean(process.env[item.apiKeyEnv]),
     apiKeyEnv: item.apiKeyEnv,
   }))
-  // 文生图模型：type=image，前端展示但不作为对话模型
-  const imageModel = {
-    id: 'cogview',
-    name: '智谱 CogView',
-    model: IMAGE_MODEL.model,
-    endpoint: IMAGE_MODEL.endpoint,
-    desc: '文生图 · CogView-3-Flash',
-    type: 'image',
-    configured: Boolean(process.env[IMAGE_MODEL.envKey]),
-  }
-  res.json({ models: [...builtIn, ...custom, imageModel] })
+  res.json({ models: [...builtIn, ...custom] })
 })
 
 /**

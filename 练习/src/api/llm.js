@@ -225,12 +225,19 @@ export async function chatWithModelStream(providerId, messages, onDelta) {
   return full
 }
 
-/** 文生图（经本地代理调用智谱 CogView-3-Flash），返回 { url, model } */
-export async function generateImage(prompt, size = '1024x1024') {
+/** 文生图（经本地代理按当前选中模型转发），返回 { url, model } */
+export async function generateImage(providerId, prompt, size = '1024x1024') {
+  const provider = getProvider(providerId)
+  if (!hasApiKey(provider)) {
+    throw new Error(
+      `模型 ${provider.name} 尚未配置完整：请在配置弹窗完善接口地址与模型名，API Key 由服务端 .env.local 提供`,
+    )
+  }
+
   try {
     const { data } = await axios.post(
       `${PROXY_BASE}/api/image`,
-      { prompt, size },
+      { provider: providerId, prompt, size },
       { timeout: 120_000 },
     )
     return data
