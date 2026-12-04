@@ -74,7 +74,7 @@ async function removeModel(item) {
   <article class="home">
     <h1>智能体开发实践</h1>
     <p class="intro">
-      本项目是一个面向前端开发者的智能体应用实践平台：以 Vue 3 + Vite 构建交互界面，通过本地 Express 代理统一转发各家大模型 API，演示「一次性返回完整回复」「流式逐字输出」与「文生图」三种调用形态。站点配备账号体系（注册信息写入服务端 users.local，登录按文件校验）；模型清单、配置与 API Key 全部由服务端管理，页面通过查询接口动态获取，可在界面上新增、配置、删除模型，并将所选模型同步应用到所有功能页。
+      本项目是一个面向前端开发者的智能体应用实践平台：以 Vue 3 + Vite 构建交互界面，通过本地 Express 代理统一转发各家大模型 API，演示「一次性返回完整回复」「流式逐字输出」「文生图」与「文本转语音」四种调用形态。站点配备账号体系（注册信息写入服务端 users.local，登录按文件校验）；模型清单、配置与 API Key 全部由服务端管理，页面通过查询接口动态获取，可在界面上新增、配置、删除模型，并将所选模型同步应用到所有功能页。
     </p>
 
     <section class="models">
@@ -164,7 +164,7 @@ async function removeModel(item) {
         @click="router.push('/text-to-speech')"
       >
         <span class="entry-title">文本转语音</span>
-        <span class="entry-desc">输入文本合成语音，页面骨架就绪、逻辑待补充</span>
+        <span class="entry-desc">输入文本或声音描述，调用 Seed Audio 1.5 生成音频并在线播放</span>
       </el-card>
     </section>
 

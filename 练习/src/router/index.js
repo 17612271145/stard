@@ -41,7 +41,7 @@ const router = createRouter({
     {
       path: '/text-to-speech',
       name: 'text-to-speech',
-      // 文本转语音：页面骨架就绪，合成逻辑待补充
+      // 文本转语音：经本地代理调用火山方舟 Seed Audio 1.5 音频生成 API
       component: () => import('../views/TextToSpeechView.vue'),
       meta: { title: '文本转语音' },
     },

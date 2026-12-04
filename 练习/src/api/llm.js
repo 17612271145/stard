@@ -247,8 +247,15 @@ export async function generateImage(providerId, prompt, size = '1024x1024') {
   }
 }
 
-/** 文本转语音（经本地代理按当前选中模型转发），返回 { audioUrl, model } */
-export async function generateSpeech(providerId, text, { voice, speed, volume } = {}) {
+/**
+ * 文本转语音（经本地代理按当前选中模型转发）：音频生成为同步长任务，超时放宽到 5 分钟
+ * 返回 { audioUrl, model, outputFormat, durationMs }
+ */
+export async function generateSpeech(
+  providerId,
+  text,
+  { voice, voiceDescriptor, speed, volume, rawPrompt } = {},
+) {
   const provider = getProvider(providerId)
   if (!hasApiKey(provider)) {
     throw new Error(
@@ -259,8 +266,8 @@ export async function generateSpeech(providerId, text, { voice, speed, volume } 
   try {
     const { data } = await axios.post(
       `${PROXY_BASE}/api/tts`,
-      { provider: providerId, text, voice, speed, volume },
-      { timeout: 120_000 },
+      { provider: providerId, text, voice, voiceDescriptor, speed, volume, rawPrompt },
+      { timeout: 300_000 },
     )
     return data
   } catch (err) {

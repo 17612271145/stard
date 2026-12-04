@@ -355,25 +355,63 @@ app.post('/api/image', async (req, res) => {
   }
 })
 
-/** 豆包语音合成默认音色（火山音色 ID 可在控制台「语音技术-音色管理」查看） */
-const TTS_DEFAULT_VOICE = 'zh_female_cancan_mars_bigtts'
-
 /**
- * 语音合成代理：POST /api/tts
- * body: { provider, text, voice?, speed?, volume? } —— 调用方舟 OpenAI 兼容 audio/speech 接口
- * 返回 { audioUrl, model }（音频统一转 base64 data URL，前端可直接播放与下载）
+ * 音频生成代理：POST /api/tts
+ * 调用火山方舟 Seed Audio 1.5「音频生成 API」（POST /api/v3/contents/generations，同步返回）。
+ * body: { provider, text, voice?, voiceDescriptor?, speed?, volume?, rawPrompt? }
+ * 返回 { audioUrl, model, outputFormat, durationMs }；audioUrl 为上游 24 小时有效的音频下载地址。
  */
+
+/** 语速/音量倍数换算为官方 audio_config 的整数档位（-50≈0.5 倍，0=默认，100≈2 倍） */
+function toAudioRate(multiplier) {
+  const value = Number(multiplier)
+  if (!Number.isFinite(value)) return 0
+  return Math.max(-50, Math.min(100, Math.round((value - 1) * 100)))
+}
+
 app.post('/api/tts', async (req, res) => {
   try {
-    const { provider: providerId, text, voice, speed, volume } = req.body || {}
+    const {
+      provider: providerId,
+      text,
+      voice,
+      voiceDescriptor,
+      speed,
+      volume,
+      rawPrompt = false,
+    } = req.body || {}
     if (!text?.trim()) {
       return res.status(400).json({ error: '合成文本不能为空' })
     }
-    if (text.length > 2000) {
-      return res.status(400).json({ error: '合成文本过长，单次最多 2000 字符' })
+    if (text.length > 10000) {
+      return res.status(400).json({ error: '提示词过长，单次最多 10000 字符' })
     }
 
     const provider = resolveProvider(providerId)
+
+    // 指令式音色：把前端勾选的性别 / 年龄 / 风格 / 情绪 / 语种维度拼成自然语言要求
+    const descriptor =
+      typeof voiceDescriptor === 'string' ? voiceDescriptor.trim().slice(0, 200) : ''
+    const instruction = descriptor
+      ? `声音特征要求：${descriptor}。请用自然、清晰的声音朗读以下文字`
+      : '请用自然、清晰的普通话朗读以下文字'
+
+    // 默认把纯文本包装成朗读指令；高级模式原样发送完整声音提示词
+    const prompt = rawPrompt
+      ? text.trim()
+      : `${instruction}，语速平稳、吐字清楚，不要添加背景音乐、音效或额外台词：\n${text.trim()}`
+
+    const content = [{ type: 'text', text: prompt }]
+    // 可选参考音色：官方格式为 speaker://<SPEAKER_ID>，作为参考音频传入
+    if (voice?.trim()) {
+      content.push({
+        type: 'audio_url',
+        audio_url: { url: `speaker://${voice.trim().replace(/^speaker:\/\//, '')}` },
+        role: 'reference_audio',
+      })
+    }
+
+    // 音频生成为同步长任务，放宽超时到 5 分钟
     const upstream = await fetch(provider.endpoint, {
       method: 'POST',
       headers: {
@@ -382,46 +420,43 @@ app.post('/api/tts', async (req, res) => {
       },
       body: JSON.stringify({
         model: provider.model,
-        input: text.trim(),
-        voice: voice?.trim() || TTS_DEFAULT_VOICE,
-        response_format: 'mp3',
-        ...(Number.isFinite(Number(speed)) ? { speed: Number(speed) } : {}),
-        ...(Number.isFinite(Number(volume)) ? { volume: Number(volume) } : {}),
+        content,
+        output_format: 'mp3',
+        audio_config: {
+          sample_rate: 44100,
+          speech_rate: toAudioRate(speed),
+          loudness_rate: toAudioRate(volume),
+          pitch_rate: 0,
+        },
+        watermark: false,
       }),
+      signal: AbortSignal.timeout(300_000),
     })
 
+    const data = await upstream.json().catch(() => ({}))
     if (!upstream.ok) {
-      const errText = await upstream.text().catch(() => '')
+      const detail = data?.error?.message || JSON.stringify(data).slice(0, 200)
       return res
         .status(upstream.status)
-        .json({ error: `语音合成失败（HTTP ${upstream.status}）${errText.slice(0, 200)}` })
+        .json({ error: `音频生成失败（HTTP ${upstream.status}）${detail}` })
     }
 
-    const contentType = (upstream.headers.get('content-type') || '').toLowerCase()
-
-    // JSON 响应：兼容 { audio: { data: base64 } } 与 { data: [{ b64_json }] } 两种结构
-    if (contentType.includes('application/json')) {
-      const data = await upstream.json()
-      const b64 = data?.audio?.data || data?.data?.[0]?.b64_json
-      if (!b64) {
-        return res.status(500).json({ error: '语音合成成功但未返回音频数据' })
-      }
-      const format = data?.audio?.format || data?.data?.[0]?.format || 'mp3'
-      return res.json({ audioUrl: `data:audio/${format};base64,${b64}`, model: provider.model })
+    const audioUrl = data?.content?.audios?.[0]?.url
+    if (!audioUrl) {
+      return res
+        .status(500)
+        .json({ error: data?.error?.message || '音频生成成功但未返回音频地址' })
     }
 
-    // 二进制音频响应：直接转 data URL
-    const buffer = Buffer.from(await upstream.arrayBuffer())
-    if (!buffer.length) {
-      return res.status(500).json({ error: '语音合成成功但音频内容为空' })
-    }
     res.json({
-      audioUrl: `data:${contentType.split(';')[0] || 'audio/mpeg'};base64,${buffer.toString('base64')}`,
-      model: provider.model,
+      audioUrl,
+      model: data?.model || provider.model,
+      outputFormat: data?.output_format || 'mp3',
+      durationMs: data?.usage?.duration_ms || 0,
     })
   } catch (error) {
-    console.error('语音合成失败:', error)
-    res.status(500).json({ error: error?.message || '语音合成失败' })
+    console.error('音频生成失败:', error)
+    res.status(500).json({ error: error?.message || '音频生成失败' })
   }
 })
 

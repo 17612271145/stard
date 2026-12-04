@@ -1,33 +1,36 @@
 {
   "models": [
     {
-      "id": "custom-mx5r8ol9-cww4",
-      "name": "乾坤",
-      "endpoint": "https://dashscope.qk.com/compatible-mode/v1/chat/completions",
-      "model": "QaikunAi",
-      "apiKeyEnv": "VITE_CUSTOM_MX5R8OL9_CWW4_API_KEY"
-    },
-    {
       "id": "custom-mx8cp6tm-ec47",
       "name": "火山引擎-文生语音",
-      "endpoint": "https://ark.cn-beijing.volces.com/api/v3/audio/speech",
+      "endpoint": "https://ark.cn-beijing.volces.com/api/v3/contents/generations",
       "model": "doubao-seed-audio-1-5-261128",
       "apiKeyEnv": "VITE_CUSTOM_MX8CP6TM_EC47_API_KEY"
+    },
+    {
+      "id": "custom-mx8p2w3c-wf91",
+      "name": "火山引擎-背景音乐",
+      "endpoint": "https://openspeech.bytedance.com/api/v3/tts/create",
+      "model": "seed-audio-1.0",
+      "apiKeyEnv": "VITE_CUSTOM_MX8P2W3C_WF91_API_KEY"
     }
   ],
   "overrides": {
-    "openai": {
-      "name": "OpenAI",
-      "endpoint": "https://api.openai.com/v1/chat/completions",
-      "model": "gpt-4o-mini",
-      "apiKeyEnv": "VITE_CUSTOM_OPENAI_API_KEY"
+    "cogview": {
+      "name": "智谱-文生图",
+      "endpoint": "https://open.bigmodel.cn/api/paas/v4/images/generations",
+      "model": "cogview-3-flash"
     },
-    "zhipu": {
-      "name": "智谱 GLM",
-      "endpoint": "https://open.bigmodel.cn/api/paas/v4/chat/completions",
-      "model": "cogview-3-flash",
-      "apiKeyEnv": "VITE_OVERRIDE_ZHIPU_API_KEY"
+    "deepseek": {
+      "name": "DeepSeek-文本",
+      "endpoint": "https://api.deepseek.com/chat/completions",
+      "model": "deepseek-chat"
     }
   },
-  "removed": []
+  "removed": [
+    "moonshot",
+    "qwen",
+    "openai",
+    "zhipu"
+  ]
 }

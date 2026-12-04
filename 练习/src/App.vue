@@ -70,7 +70,7 @@ const menuGroups = [
         path: '/text-to-speech',
         icon: Microphone,
         title: '文本转语音',
-        desc: '文本合成语音，开发中',
+        desc: '输入文本或声音描述生成音频',
       },
     ],
   },
@@ -238,7 +238,12 @@ const selectedProvider = computed({
       </header>
 
       <main class="page">
-        <RouterView />
+        <!-- KeepAlive 缓存各页面实例：切换菜单后对话、图片、语音等结果与输入不丢失 -->
+        <RouterView v-slot="{ Component }">
+          <KeepAlive>
+            <component :is="Component" />
+          </KeepAlive>
+        </RouterView>
       </main>
     </div>
 
