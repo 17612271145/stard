@@ -8,6 +8,7 @@ import {
   Expand,
   Fold,
   House,
+  Microphone,
   Picture,
   Search,
   SwitchButton,
@@ -65,6 +66,12 @@ const menuGroups = [
       { path: '/chat', icon: ChatDotRound, title: '文本传输', desc: '一次性返回完整回复' },
       { path: '/stream', icon: Connection, title: '流式传输', desc: '逐字输出，边生成边显示' },
       { path: '/image-gen', icon: Picture, title: '文生图', desc: '输入提示词生成图片' },
+      {
+        path: '/text-to-speech',
+        icon: Microphone,
+        title: '文本转语音',
+        desc: '文本合成语音，开发中',
+      },
     ],
   },
 ]

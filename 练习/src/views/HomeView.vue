@@ -157,6 +157,15 @@ async function removeModel(item) {
         <span class="entry-title">文生图</span>
         <span class="entry-desc">输入提示词，经本地代理调用图像模型生成图片，点击可放大预览</span>
       </el-card>
+      <el-card
+        shadow="hover"
+        class="entry"
+        :body-style="{ padding: '24px' }"
+        @click="router.push('/text-to-speech')"
+      >
+        <span class="entry-title">文本转语音</span>
+        <span class="entry-desc">输入文本合成语音，页面骨架就绪、逻辑待补充</span>
+      </el-card>
     </section>
 
     <section class="note">

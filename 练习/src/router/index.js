@@ -38,6 +38,13 @@ const router = createRouter({
       component: () => import('../views/ImageGenView.vue'),
       meta: { title: '文生图' },
     },
+    {
+      path: '/text-to-speech',
+      name: 'text-to-speech',
+      // 文本转语音：页面骨架就绪，合成逻辑待补充
+      component: () => import('../views/TextToSpeechView.vue'),
+      meta: { title: '文本转语音' },
+    },
   ],
 })
 
