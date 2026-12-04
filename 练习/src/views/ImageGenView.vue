@@ -5,6 +5,44 @@ import { ElMessage } from 'element-plus'
 import { currentProvider, currentProviderId } from '../stores/model'
 import { generateImage } from '../api/llm'
 
+/** 尺寸分组：图标尺寸由服务端生成后缩放，其余直接交给上游（需 ≥512px、16 倍数） */
+const sizeGroups = [
+  {
+    label: '图标（生成后自动缩放）',
+    options: [
+      { label: '32 × 32（Favicon）', value: '32x32' },
+      { label: '64 × 64', value: '64x64' },
+      { label: '128 × 128', value: '128x128' },
+      { label: '256 × 256', value: '256x256' },
+    ],
+  },
+  {
+    label: '方形',
+    options: [
+      { label: '512 × 512', value: '512x512' },
+      { label: '768 × 768', value: '768x768' },
+      { label: '1024 × 1024（默认）', value: '1024x1024' },
+      { label: '1440 × 1440', value: '1440x1440' },
+    ],
+  },
+  {
+    label: '横版',
+    options: [
+      { label: '1152 × 864', value: '1152x864' },
+      { label: '1344 × 768（宽屏）', value: '1344x768' },
+      { label: '1536 × 1024', value: '1536x1024' },
+    ],
+  },
+  {
+    label: '竖版',
+    options: [
+      { label: '864 × 1152', value: '864x1152' },
+      { label: '768 × 1344（长图）', value: '768x1344' },
+      { label: '1024 × 1536', value: '1024x1536' },
+    ],
+  },
+]
+
 const prompt = ref('')
 const size = ref('1024x1024')
 const loading = ref(false)
@@ -55,9 +93,18 @@ function clearResult() {
         <div class="option-item">
           <span class="option-label">图片尺寸</span>
           <el-select v-model="size" class="option-select" :disabled="loading">
-            <el-option label="1024 × 1024（方形）" value="1024x1024" />
-            <el-option label="1152 × 864（横版）" value="1152x864" />
-            <el-option label="864 × 1152（竖版）" value="864x1152" />
+            <el-option-group
+              v-for="group in sizeGroups"
+              :key="group.label"
+              :label="group.label"
+            >
+              <el-option
+                v-for="opt in group.options"
+                :key="opt.value"
+                :label="opt.label"
+                :value="opt.value"
+              />
+            </el-option-group>
           </el-select>
         </div>
       </div>
@@ -73,12 +120,15 @@ function clearResult() {
         <el-image
           class="result-img"
           :src="item.url"
-          fit="cover"
+          fit="contain"
           :preview-src-list="[item.url]"
           preview-teleported
           hide-on-click-modal
         />
-        <p class="result-prompt" :title="item.prompt">{{ item.prompt }}</p>
+        <p class="result-prompt" :title="item.prompt">
+          <span class="result-size">{{ item.size.replace('x', ' × ') }}</span>
+          {{ item.prompt }}
+        </p>
       </div>
     </section>
 
@@ -152,7 +202,12 @@ function clearResult() {
 }
 
 .option-select {
-  width: 180px;
+  width: 220px;
+}
+
+.result-size {
+  font-weight: 600;
+  color: var(--color-primary, #ff6a00);
 }
 
 /* 与对话页 conversation 同款结果容器 */
@@ -188,6 +243,15 @@ function clearResult() {
   width: 100%;
   aspect-ratio: 1 / 1;
   cursor: zoom-in;
+  /* 棋盘格底：图标与透明 PNG 的留白区域更清晰 */
+  background-color: #f7f9fc;
+  background-image:
+    linear-gradient(45deg, #e9edf3 25%, transparent 25%),
+    linear-gradient(-45deg, #e9edf3 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e9edf3 75%),
+    linear-gradient(-45deg, transparent 75%, #e9edf3 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
 }
 
 .result-prompt {

@@ -24,7 +24,8 @@ const modelList = computed(() => {
       name: item.name,
       model: effective.model || item.desc,
       configured: hasApiKey(effective),
-      active: item.id === currentProviderId.value,
+      // 「自定义」只是新增入口，不参与模型选中态
+      active: item.id !== 'custom' && item.id === currentProviderId.value,
       isImage: effective.type === 'image',
       // 所有已接入模型统一支持配置与删除
       removable: item.id !== 'custom',
@@ -32,6 +33,15 @@ const modelList = computed(() => {
     }
   })
 })
+
+/** 卡片点击：「自定义」打开新增模型弹窗且不联动下拉，其余切换当前模型 */
+function onCardClick(item) {
+  if (item.id === 'custom') {
+    openProviderConfig(item.id)
+    return
+  }
+  setProviderId(item.id)
+}
 
 async function removeModel(item) {
   const tip = item.custom
@@ -64,13 +74,13 @@ async function removeModel(item) {
   <article class="home">
     <h1>智能体开发实践</h1>
     <p class="intro">
-      本项目是一个面向前端开发者的智能体应用实践平台：以 Vue 3 + Vite 构建交互界面，通过本地 Express 代理统一转发各家大模型 API，集中演示「一次性返回完整回复」与「流式逐字输出」两种对话形态。模型清单、配置与 API Key 全部由服务端管理，页面通过查询接口动态获取，可在界面上新增、配置、删除模型，并将所选模型同步应用到所有对话页。
+      本项目是一个面向前端开发者的智能体应用实践平台：以 Vue 3 + Vite 构建交互界面，通过本地 Express 代理统一转发各家大模型 API，演示「一次性返回完整回复」「流式逐字输出」与「文生图」三种调用形态。站点配备账号体系（注册信息写入服务端 users.local，登录按文件校验）；模型清单、配置与 API Key 全部由服务端管理，页面通过查询接口动态获取，可在界面上新增、配置、删除模型，并将所选模型同步应用到所有功能页。
     </p>
 
     <section class="models">
       <div class="section-head">
         <h2>已接入的大模型 API</h2>
-        <span class="hint">点击卡片切换 · 齿轮配置 · 右下角删除（模型由服务端接口下发）</span>
+        <span class="hint">点击卡片切换 · 齿轮配置 · 右下角删除 · 自定义卡片用于新增模型</span>
       </div>
       <el-alert
         v-if="!modelList.some((item) => item.removable)"
@@ -86,11 +96,12 @@ async function removeModel(item) {
           :key="item.id"
           shadow="hover"
           class="model-chip"
-          :class="{ active: item.active }"
+          :class="{ active: item.active, 'no-config': item.id === 'custom' }"
           :body-style="{ padding: '14px' }"
-          @click="setProviderId(item.id)"
+          @click="onCardClick(item)"
         >
           <el-button
+            v-if="item.id !== 'custom'"
             class="chip-config"
             text
             :icon="Setting"
@@ -144,7 +155,7 @@ async function removeModel(item) {
         @click="router.push('/image-gen')"
       >
         <span class="entry-title">文生图</span>
-        <span class="entry-desc">输入提示词生成图片，功能骨架就绪、逻辑待补充</span>
+        <span class="entry-desc">输入提示词，经本地代理调用图像模型生成图片，点击可放大预览</span>
       </el-card>
     </section>
 
@@ -155,9 +166,11 @@ async function removeModel(item) {
 VITE_QWEN_API_KEY=
 VITE_ZHIPU_API_KEY=
 VITE_MOONSHOT_API_KEY=
-VITE_OPENAI_API_KEY=</pre>
-        <p>2. 执行 <code>npm run dev</code> 一条命令同时启动本地代理（<code>http://localhost:3000</code>）与前端（<code>http://localhost:5173</code>）；如需分别启动，可用 <code>npm run dev:server</code> 与 <code>npm run dev:web</code>。</p>
+VITE_OPENAI_API_KEY=
+VITE_COGVIEW_API_KEY=</pre>
+        <p>2. 执行 <code>npm run dev</code> 一条命令同时启动本地代理（<code>http://localhost:3000</code>）与前端（<code>http://localhost:5173</code>）；如需分别启动，可用 <code>npm run dev:server</code> 与 <code>npm run dev:web</code>。服务端基于 <code>node --watch</code> 启动：修改 <code>server.js</code> 自动重启，<code>.env.local</code> 变更热重载，无需手动重启。</p>
         <p>3. 页面模型列表来自服务端 <code>GET /api/models</code>：点击卡片切换模型，右上角齿轮配置或新增模型（信息写入 <code>models.config.json</code>，Key 写入 <code>.env.local</code>），右下角删除模型；内置模型删除后可在配置文件的 <code>removed</code> 中恢复。</p>
+        <p>4. 访问任意页面会先进入登录页：注册的账号由服务端写入 <code>users.local</code>（密码经 scrypt 加盐哈希，不存明文），登录时按该文件校验；退出登录在顶栏右上角。</p>
       </el-alert>
     </section>
   </article>
@@ -263,6 +276,10 @@ VITE_OPENAI_API_KEY=</pre>
   font-size: 14px;
   font-weight: 600;
   color: var(--color-text);
+}
+
+.model-chip.no-config .chip-name {
+  padding-right: 0;
 }
 
 .chip-model {

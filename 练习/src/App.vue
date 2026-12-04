@@ -335,16 +335,54 @@ body {
 }
 
 .status-dot {
+  --dot-rgb: 64, 158, 255;
+  position: relative;
+  flex-shrink: 0;
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #67c23a;
-  box-shadow: 0 0 0 3px rgba(103, 194, 58, 0.12);
+  background: rgb(var(--dot-rgb));
+  box-shadow: 0 0 0 3px rgba(var(--dot-rgb), 0.12);
 }
 
 .status-dot.off {
-  background: #f56c6c;
-  box-shadow: 0 0 0 3px rgba(245, 108, 108, 0.12);
+  --dot-rgb: 245, 108, 108;
+}
+
+/* 双层错峰涟漪：光晕缓慢向外围扩散并淡出 */
+.status-dot::before,
+.status-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(var(--dot-rgb), 0.5);
+  background: rgba(var(--dot-rgb), 0.15);
+  pointer-events: none;
+  animation: halo-spread 3.4s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
+}
+
+.status-dot::after {
+  animation-delay: 1.7s;
+}
+
+@keyframes halo-spread {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(4.2);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-dot::before,
+  .status-dot::after {
+    animation: none;
+    opacity: 0;
+  }
 }
 
 .model-divider {

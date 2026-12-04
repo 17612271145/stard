@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import * as dotenv from 'dotenv'
 import express from 'express'
+import sharp from 'sharp'
 
 dotenv.config({
   path: ['.env.local', '.env'],
@@ -260,16 +261,45 @@ app.post('/api/stream', async (req, res) => {
   }
 })
 
+/** 上游要求宽高均 ≥512px，图标尺寸需先按合法尺寸生成再缩放 */
+const IMAGE_MIN_SIZE = 512
+
+/** 解析目标尺寸：scaled=true 表示小于上游下限，需要服务端后处理缩放 */
+function resolveImageSize(value) {
+  const match = /^(\d+)x(\d+)$/.exec(String(value || ''))
+  if (!match) return null
+  const w = Number(match[1])
+  const h = Number(match[2])
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 16 || h < 16) return null
+
+  const scaled = w < IMAGE_MIN_SIZE || h < IMAGE_MIN_SIZE
+  // 按目标宽高比选一个上游合法尺寸（512–2880px、16 的整数倍、总像素 ≤ 2^21）
+  const ratio = w / h
+  const upstreamSize = scaled
+    ? ratio > 1.05
+      ? '1152x864'
+      : ratio < 0.95
+        ? '864x1152'
+        : '1024x1024'
+    : `${w}x${h}`
+  return { w, h, upstreamSize, scaled }
+}
+
 /**
  * 文生图代理：POST /api/image
  * body: { provider, prompt, size? } —— 与对话一样由服务端按 provider 解析模型配置
- * 返回 { url, model }（图片地址由上游托管，直接回给前端展示）
+ * 返回 { url, model, size, scaled }；图标尺寸返回本地缩放后的 data URL
  */
 app.post('/api/image', async (req, res) => {
   try {
     const { prompt, size = '1024x1024', provider: providerId = 'cogview' } = req.body || {}
     if (!prompt?.trim()) {
       return res.status(400).json({ error: '提示词不能为空' })
+    }
+
+    const sizeInfo = resolveImageSize(size)
+    if (!sizeInfo) {
+      return res.status(400).json({ error: '图片尺寸格式不正确（应为 宽x高）' })
     }
 
     const provider = resolveProvider(providerId)
@@ -279,7 +309,11 @@ app.post('/api/image', async (req, res) => {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${provider.apiKey}`,
       },
-      body: JSON.stringify({ model: provider.model, prompt: prompt.trim(), size }),
+      body: JSON.stringify({
+        model: provider.model,
+        prompt: prompt.trim(),
+        size: sizeInfo.upstreamSize,
+      }),
     })
 
     if (!upstream.ok) {
@@ -294,7 +328,27 @@ app.post('/api/image', async (req, res) => {
     if (!url) {
       return res.status(500).json({ error: '图像生成成功但未返回图片地址' })
     }
-    res.json({ url, model: provider.model })
+
+    let outputUrl = url
+    if (sizeInfo.scaled) {
+      const imageResp = await fetch(url)
+      if (!imageResp.ok) {
+        throw new Error(`下载生成图片失败（HTTP ${imageResp.status}）`)
+      }
+      const buffer = Buffer.from(await imageResp.arrayBuffer())
+      const resized = await sharp(buffer)
+        .resize(sizeInfo.w, sizeInfo.h, { fit: 'cover' })
+        .png()
+        .toBuffer()
+      outputUrl = `data:image/png;base64,${resized.toString('base64')}`
+    }
+
+    res.json({
+      url: outputUrl,
+      model: provider.model,
+      size: `${sizeInfo.w}x${sizeInfo.h}`,
+      scaled: sizeInfo.scaled,
+    })
   } catch (error) {
     console.error('图像生成失败:', error)
     res.status(500).json({ error: error?.message || '图像生成失败' })

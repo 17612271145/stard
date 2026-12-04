@@ -22,7 +22,7 @@ export const allProviders = computed(() => {
 const saved = localStorage.getItem(STORAGE_KEY)
 
 /** 全局选中的模型 id，写入 localStorage 持久化（列表加载完成后再校正有效性） */
-export const currentProviderId = ref(saved || 'deepseek')
+export const currentProviderId = ref(saved && saved !== 'custom' ? saved : 'deepseek')
 
 export const currentProvider = computed(() => {
   void configVersion.value
@@ -30,7 +30,8 @@ export const currentProvider = computed(() => {
 })
 
 export function setProviderId(id) {
-  if (!getAllProviders().some((item) => item.id === id)) return
+  // 「自定义」是配置弹窗的新增入口，不是可选模型，禁止成为当前选中项
+  if (id === 'custom' || !getAllProviders().some((item) => item.id === id)) return
   currentProviderId.value = id
   localStorage.setItem(STORAGE_KEY, id)
 }
@@ -84,7 +85,10 @@ export async function resetProviderConfig(id) {
 // 启动时从服务端查询模型列表，页面展示的全部模型都来自该接口
 refreshModels().then(() => {
   // 列表加载后校正选中项：缓存的模型已被删除时回退首个可用模型
-  if (!getAllProviders().some((item) => item.id === currentProviderId.value)) {
+  if (
+    currentProviderId.value === 'custom' ||
+    !getAllProviders().some((item) => item.id === currentProviderId.value)
+  ) {
     const fallback = getAllProviders().find((item) => item.id !== 'custom')
     if (fallback) setProviderId(fallback.id)
   }

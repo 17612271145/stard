@@ -7,6 +7,40 @@ import { setCurrentUser } from '../stores/auth'
 
 const router = useRouter()
 
+/**
+ * 固定种子伪随机：让每颗星拥有独立的位置、漂移路径、周期与闪烁节奏，
+ * 彼此不同步，形成无规则运动；种子固定则刷新后分布保持一致。
+ */
+let seed = 20261203
+function rand(min, max) {
+  seed = (seed * 16807) % 2147483647
+  return min + (seed / 2147483647) * (max - min)
+}
+
+const STAR_COLORS = ['#ffffff', '#ffffff', '#e8f0ff', '#ffd4a3', '#b9d0ff']
+const stars = Array.from({ length: 30 }, (_, id) => ({
+  id,
+  // 每 5 颗里挑 1 颗作为亮星，带四芒星芒
+  sparkle: id % 5 === 0,
+  style: {
+    left: `${rand(2, 98).toFixed(2)}%`,
+    top: `${rand(2, 98).toFixed(2)}%`,
+    '--size': `${(id % 5 === 0 ? rand(2, 3) : rand(1, 2.4)).toFixed(2)}px`,
+    '--color': STAR_COLORS[Math.min(Math.floor(rand(0, STAR_COLORS.length)), STAR_COLORS.length - 1)],
+    '--alpha': rand(0.55, 1).toFixed(2),
+    '--x1': `${rand(-70, 70).toFixed(0)}px`,
+    '--y1': `${rand(-55, 55).toFixed(0)}px`,
+    '--x2': `${rand(-90, 90).toFixed(0)}px`,
+    '--y2': `${rand(-70, 70).toFixed(0)}px`,
+    '--x3': `${rand(-60, 60).toFixed(0)}px`,
+    '--y3': `${rand(-80, 80).toFixed(0)}px`,
+    '--drift-dur': `${rand(16, 42).toFixed(1)}s`,
+    '--drift-delay': `${rand(-42, 0).toFixed(1)}s`,
+    '--blink-dur': `${rand(1.8, 5.2).toFixed(1)}s`,
+    '--blink-delay': `${rand(-5.2, 0).toFixed(1)}s`,
+  },
+}))
+
 const activeTab = ref('login')
 const submitting = ref(false)
 
@@ -73,9 +107,14 @@ async function handleRegister() {
 
 <template>
   <div class="login-page">
-    <!-- 科幻动态背景：视差星空 / 极光光晕 / 透视网格 / 流星 -->
-    <div class="bg-stars stars-a" />
-    <div class="bg-stars stars-b" />
+    <!-- 科幻动态背景：独立无规则漂移星点 / 极光光晕 / 透视网格 / 流星 -->
+    <span
+      v-for="star in stars"
+      :key="star.id"
+      class="bg-star"
+      :class="{ 'has-sparkle': star.sparkle }"
+      :style="star.style"
+    />
     <div class="bg-aurora aurora-a" />
     <div class="bg-aurora aurora-b" />
     <div class="bg-grid" />
@@ -190,7 +229,7 @@ async function handleRegister() {
 
 /* ============ 动态背景层（均不响应鼠标事件） ============ */
 
-.bg-stars,
+.bg-star,
 .bg-aurora,
 .bg-grid,
 .bg-meteor {
@@ -198,61 +237,93 @@ async function handleRegister() {
   pointer-events: none;
 }
 
-/* 两层星点做视差漂移 + 闪烁 */
-.bg-stars {
+/* 每颗星独立漂移；星芯与星芒由伪元素单独闪烁，避免与漂移的 transform 冲突 */
+.bg-star {
+  width: var(--size);
+  height: var(--size);
+  will-change: transform;
+  animation: wander var(--drift-dur) ease-in-out infinite;
+  animation-delay: var(--drift-delay);
+}
+
+.bg-star::after {
+  content: '';
+  position: absolute;
   inset: 0;
-  background-repeat: repeat;
+  border-radius: 50%;
+  background: var(--color);
+  box-shadow:
+    0 0 5px 1px var(--color),
+    0 0 12px 2px var(--color);
+  animation: twinkle var(--blink-dur) ease-in-out infinite;
+  animation-delay: var(--blink-delay);
 }
 
-.stars-a {
-  background-image:
-    radial-gradient(1.5px 1.5px at 12% 22%, #fff 50%, transparent 51%),
-    radial-gradient(1px 1px at 34% 64%, rgba(255, 255, 255, 0.9) 50%, transparent 51%),
-    radial-gradient(1.5px 1.5px at 58% 14%, rgba(255, 224, 178, 0.9) 50%, transparent 51%),
-    radial-gradient(1px 1px at 74% 42%, #fff 50%, transparent 51%),
-    radial-gradient(1px 1px at 88% 76%, rgba(255, 255, 255, 0.7) 50%, transparent 51%),
-    radial-gradient(1.5px 1.5px at 44% 86%, rgba(178, 212, 255, 0.9) 50%, transparent 51%),
-    radial-gradient(1px 1px at 8% 78%, #fff 50%, transparent 51%),
-    radial-gradient(1px 1px at 66% 58%, rgba(255, 255, 255, 0.8) 50%, transparent 51%);
-  background-size: 520px 520px;
-  animation:
-    twinkle 3.6s ease-in-out infinite alternate,
-    drift-a 90s linear infinite;
+/* 亮星的四芒星芒，随眨眼一起出现 */
+.bg-star.has-sparkle::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  background:
+    linear-gradient(to bottom, transparent, var(--color), transparent) center / 1px 100% no-repeat,
+    linear-gradient(to right, transparent, var(--color), transparent) center / 100% 1px no-repeat;
+  animation: sparkle var(--blink-dur) ease-in-out infinite;
+  animation-delay: var(--blink-delay);
 }
 
-.stars-b {
-  background-image:
-    radial-gradient(1px 1px at 22% 34%, rgba(255, 255, 255, 0.6) 50%, transparent 51%),
-    radial-gradient(1px 1px at 52% 8%, rgba(255, 255, 255, 0.5) 50%, transparent 51%),
-    radial-gradient(1.5px 1.5px at 82% 24%, rgba(255, 210, 160, 0.7) 50%, transparent 51%),
-    radial-gradient(1px 1px at 92% 54%, rgba(255, 255, 255, 0.55) 50%, transparent 51%),
-    radial-gradient(1px 1px at 30% 52%, rgba(160, 200, 255, 0.6) 50%, transparent 51%),
-    radial-gradient(1px 1px at 6% 46%, rgba(255, 255, 255, 0.5) 50%, transparent 51%),
-    radial-gradient(1px 1px at 62% 88%, rgba(255, 255, 255, 0.6) 50%, transparent 51%);
-  background-size: 380px 380px;
-  animation:
-    twinkle 5.2s ease-in-out infinite alternate-reverse,
-    drift-b 140s linear infinite;
+@keyframes wander {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  23% {
+    transform: translate3d(var(--x1), var(--y1), 0);
+  }
+  51% {
+    transform: translate3d(var(--x2), var(--y2), 0);
+  }
+  78% {
+    transform: translate3d(var(--x3), var(--y3), 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
 }
 
+/* 短促脉冲：大部分时间微暗，骤然亮起再暗下，像星星眨眼 */
 @keyframes twinkle {
-  from {
-    opacity: 0.55;
+  0%,
+  100% {
+    opacity: 0.14;
+    transform: scale(0.7);
   }
-  to {
-    opacity: 1;
+  38% {
+    opacity: var(--alpha);
+    transform: scale(1.3);
+  }
+  52% {
+    opacity: var(--alpha);
+    transform: scale(1.3);
+  }
+  68% {
+    opacity: 0.2;
+    transform: scale(0.85);
   }
 }
 
-@keyframes drift-a {
-  to {
-    transform: translate3d(-90px, 48px, 0);
+@keyframes sparkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.4) rotate(0deg);
   }
-}
-
-@keyframes drift-b {
-  to {
-    transform: translate3d(70px, -40px, 0);
+  40%,
+  58% {
+    opacity: 0.7;
+    transform: scale(1) rotate(45deg);
   }
 }
 
@@ -357,11 +428,21 @@ async function handleRegister() {
 
 /* 用户偏好减少动态时关闭所有动画 */
 @media (prefers-reduced-motion: reduce) {
-  .bg-stars,
+  .bg-star,
+  .bg-star::after,
+  .bg-star::before,
   .bg-aurora,
   .bg-grid,
   .bg-meteor {
     animation: none;
+  }
+
+  .bg-star::after {
+    opacity: var(--alpha);
+  }
+
+  .bg-star.has-sparkle::before {
+    opacity: 0.5;
   }
 }
 
@@ -410,11 +491,25 @@ async function handleRegister() {
 
 .login-card :deep(.el-input__inner) {
   color: #eef2f8;
+  background: transparent;
   caret-color: var(--el-color-primary);
 }
 
 .login-card :deep(.el-input__inner::placeholder) {
   color: rgba(255, 255, 255, 0.32);
+}
+
+/**
+ * 浏览器自动填充（Chrome/Safari）会注入浅色背景与深色文字，
+ * 用大面积 inset 阴影覆盖其背景，同时把文字改回浅色，避免深色卡片里出现白块。
+ */
+.login-card :deep(.el-input__inner:-webkit-autofill),
+.login-card :deep(.el-input__inner:-webkit-autofill:hover),
+.login-card :deep(.el-input__inner:-webkit-autofill:focus) {
+  -webkit-text-fill-color: #eef2f8 !important;
+  -webkit-box-shadow: 0 0 0 1000px #131c32 inset;
+  box-shadow: 0 0 0 1000px #131c32 inset;
+  caret-color: var(--el-color-primary);
 }
 
 .login-brand {
