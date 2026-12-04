@@ -6,6 +6,13 @@
       "endpoint": "https://dashscope.qk.com/compatible-mode/v1/chat/completions",
       "model": "QaikunAi",
       "apiKeyEnv": "VITE_CUSTOM_MX5R8OL9_CWW4_API_KEY"
+    },
+    {
+      "id": "custom-mx8cp6tm-ec47",
+      "name": "火山引擎-文生语音",
+      "endpoint": "https://ark.cn-beijing.volces.com/api/v3/audio/speech",
+      "model": "doubao-seed-audio-1-5-261128",
+      "apiKeyEnv": "VITE_CUSTOM_MX8CP6TM_EC47_API_KEY"
     }
   ],
   "overrides": {

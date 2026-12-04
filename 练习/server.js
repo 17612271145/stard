@@ -355,6 +355,76 @@ app.post('/api/image', async (req, res) => {
   }
 })
 
+/** 豆包语音合成默认音色（火山音色 ID 可在控制台「语音技术-音色管理」查看） */
+const TTS_DEFAULT_VOICE = 'zh_female_cancan_mars_bigtts'
+
+/**
+ * 语音合成代理：POST /api/tts
+ * body: { provider, text, voice?, speed?, volume? } —— 调用方舟 OpenAI 兼容 audio/speech 接口
+ * 返回 { audioUrl, model }（音频统一转 base64 data URL，前端可直接播放与下载）
+ */
+app.post('/api/tts', async (req, res) => {
+  try {
+    const { provider: providerId, text, voice, speed, volume } = req.body || {}
+    if (!text?.trim()) {
+      return res.status(400).json({ error: '合成文本不能为空' })
+    }
+    if (text.length > 2000) {
+      return res.status(400).json({ error: '合成文本过长，单次最多 2000 字符' })
+    }
+
+    const provider = resolveProvider(providerId)
+    const upstream = await fetch(provider.endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${provider.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: provider.model,
+        input: text.trim(),
+        voice: voice?.trim() || TTS_DEFAULT_VOICE,
+        response_format: 'mp3',
+        ...(Number.isFinite(Number(speed)) ? { speed: Number(speed) } : {}),
+        ...(Number.isFinite(Number(volume)) ? { volume: Number(volume) } : {}),
+      }),
+    })
+
+    if (!upstream.ok) {
+      const errText = await upstream.text().catch(() => '')
+      return res
+        .status(upstream.status)
+        .json({ error: `语音合成失败（HTTP ${upstream.status}）${errText.slice(0, 200)}` })
+    }
+
+    const contentType = (upstream.headers.get('content-type') || '').toLowerCase()
+
+    // JSON 响应：兼容 { audio: { data: base64 } } 与 { data: [{ b64_json }] } 两种结构
+    if (contentType.includes('application/json')) {
+      const data = await upstream.json()
+      const b64 = data?.audio?.data || data?.data?.[0]?.b64_json
+      if (!b64) {
+        return res.status(500).json({ error: '语音合成成功但未返回音频数据' })
+      }
+      const format = data?.audio?.format || data?.data?.[0]?.format || 'mp3'
+      return res.json({ audioUrl: `data:audio/${format};base64,${b64}`, model: provider.model })
+    }
+
+    // 二进制音频响应：直接转 data URL
+    const buffer = Buffer.from(await upstream.arrayBuffer())
+    if (!buffer.length) {
+      return res.status(500).json({ error: '语音合成成功但音频内容为空' })
+    }
+    res.json({
+      audioUrl: `data:${contentType.split(';')[0] || 'audio/mpeg'};base64,${buffer.toString('base64')}`,
+      model: provider.model,
+    })
+  } catch (error) {
+    console.error('语音合成失败:', error)
+    res.status(500).json({ error: error?.message || '语音合成失败' })
+  }
+})
+
 /* ============ 用户认证：注册按 .env 风格写入 users.local，登录按该文件校验 ============ */
 
 /**

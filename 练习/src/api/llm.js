@@ -246,3 +246,25 @@ export async function generateImage(providerId, prompt, size = '1024x1024') {
     throw new Error(err?.response?.data?.error || err?.message || '图像生成失败，请稍后重试')
   }
 }
+
+/** 文本转语音（经本地代理按当前选中模型转发），返回 { audioUrl, model } */
+export async function generateSpeech(providerId, text, { voice, speed, volume } = {}) {
+  const provider = getProvider(providerId)
+  if (!hasApiKey(provider)) {
+    throw new Error(
+      `模型 ${provider.name} 尚未配置完整：请在配置弹窗完善接口地址与模型名，API Key 由服务端 .env.local 提供`,
+    )
+  }
+
+  try {
+    const { data } = await axios.post(
+      `${PROXY_BASE}/api/tts`,
+      { provider: providerId, text, voice, speed, volume },
+      { timeout: 120_000 },
+    )
+    return data
+  } catch (err) {
+    if (isProxyDown(err)) throw proxyDownError()
+    throw new Error(err?.response?.data?.error || err?.message || '语音合成失败，请稍后重试')
+  }
+}

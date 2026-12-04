@@ -1,22 +1,73 @@
 <script setup>
 import { ref } from 'vue'
-import { MagicStick } from '@element-plus/icons-vue'
-import { currentProvider } from '../stores/model'
+import { Download, MagicStick } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import { currentProvider, currentProviderId } from '../stores/model'
+import { generateSpeech } from '../api/llm'
 
-/** 页面骨架：合成逻辑待接入，参数区仅作交互占位 */
+/** 常见豆包音色；音色 ID 可在火山引擎控制台「语音技术-音色管理」查询，也支持手动输入 */
+const voiceOptions = [
+  { label: '灿灿 · 女声（默认）', value: 'zh_female_cancan_mars_bigtts' },
+  { label: '北京小爷 · 男声', value: 'zh_male_beijingxiaoye_mars_bigtts' },
+]
+
+const speedOptions = [
+  { label: '0.8x（慢速）', value: 0.8 },
+  { label: '1.0x（正常）', value: 1.0 },
+  { label: '1.2x（快速）', value: 1.2 },
+  { label: '1.5x（更快）', value: 1.5 },
+]
+
+const volumeOptions = [
+  { label: '0.8（偏低）', value: 0.8 },
+  { label: '1.0（标准）', value: 1.0 },
+  { label: '1.2（偏高）', value: 1.2 },
+]
+
 const text = ref('')
-const voice = ref('')
-const speed = ref('1.0')
+const voice = ref(voiceOptions[0].value)
+const speed = ref(1.0)
+const volume = ref(1.0)
+const loading = ref(false)
+const results = ref([])
+let nextId = 1
+
+/** 调用代理接口合成语音，结果追加到列表（经服务端转发火山方舟 audio/speech） */
+async function synthesize() {
+  const content = text.value.trim()
+  if (!content || loading.value) return
+
+  loading.value = true
+  try {
+    const { audioUrl, model } = await generateSpeech(currentProviderId.value, content, {
+      voice: voice.value,
+      speed: speed.value,
+      volume: volume.value,
+    })
+    results.value.unshift({ id: nextId++, audioUrl, text: content, model })
+    ElMessage.success('语音合成成功')
+  } catch (err) {
+    ElMessage.error(err?.message || '语音合成失败，请稍后重试')
+  } finally {
+    loading.value = false
+  }
+}
+
+function clearResult() {
+  results.value = []
+}
 </script>
 
 <template>
   <div class="tts-page">
-    <!-- 当前模型与合成参数（占位） -->
+    <!-- 当前模型与合成参数 -->
     <el-card shadow="never" class="model-card">
       <template #header>
         <div class="model-head">
           <span class="page-title">文本转语音</span>
-          <el-tag size="small" type="warning" effect="plain" round>开发中</el-tag>
+          <el-button size="small" text :icon="Download" :disabled="loading" @click="clearResult">
+            清空结果
+          </el-button>
         </div>
       </template>
 
@@ -29,31 +80,69 @@ const speed = ref('1.0')
       <div class="tts-options">
         <div class="option-item">
           <span class="option-label">音色</span>
-          <el-select v-model="voice" class="option-select" placeholder="待接入" disabled />
+          <el-tooltip
+            content="音色 ID 可在火山引擎控制台「语音技术-音色管理」查询，支持下拉选择或手动输入"
+            placement="top"
+          >
+            <el-select
+              v-model="voice"
+              class="option-select"
+              filterable
+              allow-create
+              default-first-option
+              :disabled="loading"
+            >
+              <el-option
+                v-for="item in voiceOptions"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-tooltip>
         </div>
         <div class="option-item">
           <span class="option-label">语速</span>
-          <el-select v-model="speed" class="option-select option-narrow" disabled>
-            <el-option label="0.5x（慢速）" value="0.5" />
-            <el-option label="1.0x（正常）" value="1.0" />
-            <el-option label="1.5x（快速）" value="1.5" />
-            <el-option label="2.0x（倍速）" value="2.0" />
+          <el-select v-model="speed" class="option-narrow" :disabled="loading">
+            <el-option
+              v-for="item in speedOptions"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
           </el-select>
         </div>
         <div class="option-item">
           <span class="option-label">音量</span>
-          <el-select v-model="speed" class="option-select option-narrow" disabled>
-            <el-option label="偏低" value="0.5" />
-            <el-option label="标准" value="1.0" />
-            <el-option label="偏高" value="1.5" />
+          <el-select v-model="volume" class="option-narrow" :disabled="loading">
+            <el-option
+              v-for="item in volumeOptions"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
           </el-select>
         </div>
       </div>
     </el-card>
 
     <!-- 合成结果 -->
-    <section class="result">
-      <el-empty description="文本转语音功能开发中，合成结果将展示在这里" :image-size="60" />
+    <section v-loading="loading" class="result">
+      <div v-if="!results.length && !loading" class="empty">
+        <el-empty description="输入文本并点击开始合成，结果将展示在这里" :image-size="60" />
+      </div>
+
+      <div v-for="item in results" :key="item.id" class="result-item">
+        <audio class="audio-player" :src="item.audioUrl" controls preload="metadata" />
+        <p class="result-text" :title="item.text">{{ item.text }}</p>
+        <div class="result-meta">
+          <span class="meta-info">{{ item.model }}</span>
+          <a class="download-link" :href="item.audioUrl" :download="`speech-${item.id}.mp3`">
+            <el-icon><Download /></el-icon>
+            下载 MP3
+          </a>
+        </div>
+      </div>
     </section>
 
     <!-- 文本输入 -->
@@ -64,13 +153,22 @@ const speed = ref('1.0')
         type="textarea"
         :rows="2"
         resize="none"
-        placeholder="输入要转换为语音的文本（功能开发中）"
+        maxlength="2000"
+        show-word-limit
+        placeholder="输入要转换为语音的文本（Enter 合成，Shift + Enter 换行，单次最多 2000 字）"
+        :disabled="loading"
+        @keydown.enter.exact.prevent="synthesize"
       />
-      <el-tooltip content="功能开发中，敬请期待" placement="top">
-        <el-button type="primary" class="send-btn" :icon="MagicStick" disabled>
-          开始合成
-        </el-button>
-      </el-tooltip>
+      <el-button
+        type="primary"
+        class="send-btn"
+        :icon="MagicStick"
+        :loading="loading"
+        :disabled="!text.trim()"
+        @click="synthesize"
+      >
+        {{ loading ? '合成中' : '开始合成' }}
+      </el-button>
     </section>
   </div>
 </template>
@@ -87,7 +185,6 @@ const speed = ref('1.0')
 .model-head {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 12px;
   flex-wrap: wrap;
 }
@@ -127,24 +224,80 @@ const speed = ref('1.0')
 }
 
 .option-select {
-  width: 200px;
+  width: 220px;
 }
 
 .option-narrow {
-  width: 150px;
+  width: 140px;
 }
 
-/* 与对话页 conversation 同款结果容器 */
+/* 结果容器：单列卡片列表 */
 .result {
   display: grid;
-  place-items: center;
-  min-height: 280px;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  min-height: 240px;
   max-height: 46vh;
   overflow-y: auto;
   margin: 20px 0;
   padding: 20px;
   background: var(--color-surface-soft);
   border-radius: 12px;
+  align-content: start;
+}
+
+.empty {
+  display: grid;
+  place-items: center;
+}
+
+.result-item {
+  padding: 14px 16px;
+  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.audio-player {
+  display: block;
+  width: 100%;
+  height: 40px;
+}
+
+.result-text {
+  margin: 10px 0 8px;
+  font-size: 13px;
+  color: #5c6b7a;
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.result-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.meta-info {
+  margin-right: auto;
+  font-size: 12px;
+  color: #9aa3af;
+}
+
+.download-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--color-primary, #ff6a00);
+  text-decoration: none;
+}
+
+.download-link:hover {
+  text-decoration: underline;
 }
 
 /* 与对话页 composer 同款输入区 */
