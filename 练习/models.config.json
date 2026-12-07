@@ -13,6 +13,13 @@
       "endpoint": "https://openspeech.bytedance.com/api/v3/tts/create",
       "model": "seed-audio-1.0",
       "apiKeyEnv": "VITE_CUSTOM_MX8P2W3C_WF91_API_KEY"
+    },
+    {
+      "id": "custom-mxctve3d-q3nt",
+      "name": "火山引擎-图文多模",
+      "endpoint": "https://ark.cn-beijing.volces.com/api/v3/embeddings/multimodal",
+      "model": "doubao-embedding-vision",
+      "apiKeyEnv": "VITE_CUSTOM_MXCTVE3D_Q3NT_API_KEY"
     }
   ],
   "overrides": {

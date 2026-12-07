@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowDown,
+  Camera,
   ChatDotRound,
   Connection,
   Expand,
@@ -74,10 +75,22 @@ const menuGroups = [
       },
     ],
   },
+  {
+    key: 'practice',
+    title: '实践篇',
+    items: [
+      {
+        path: '/photo-words',
+        icon: Camera,
+        title: '拍照记单词',
+        desc: '拍照识别图片中的单词',
+      },
+    ],
+  },
 ]
 
 /** 分组展开状态，默认全部展开 */
-const groupOpen = ref({ basic: true })
+const groupOpen = ref({ basic: true, practice: true })
 
 function toggleGroup(key) {
   groupOpen.value[key] = !groupOpen.value[key]

@@ -45,6 +45,13 @@ const router = createRouter({
       component: () => import('../views/TextToSpeechView.vue'),
       meta: { title: '文本转语音' },
     },
+    {
+      path: '/photo-words',
+      name: 'photo-words',
+      // 拍照记单词：页面骨架就绪，识别与生词逻辑待补充
+      component: () => import('../views/PhotoWordsView.vue'),
+      meta: { title: '拍照记单词' },
+    },
   ],
 })
 
