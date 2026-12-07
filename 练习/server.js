@@ -12,7 +12,8 @@ dotenv.config({
 const app = express()
 const port = process.env.PORT || 3000
 
-app.use(express.json())
+// 图片以 base64 data URL 随请求体提交，放宽到 20MB（默认 100kb 会 413）
+app.use(express.json({ limit: '20mb' }))
 
 // 允许 Vite 开发服务器跨域调用
 app.use((req, res, next) => {

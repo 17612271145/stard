@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowDown,
@@ -89,12 +89,36 @@ const menuGroups = [
   },
 ]
 
-/** 分组展开状态，默认全部展开 */
-const groupOpen = ref({ basic: true, practice: true })
+/** 当前路由所属的分组（找不到时为空），用于高亮分组圆点 */
+const activeGroupKey = computed(
+  () =>
+    menuGroups.find((group) => group.items.some((item) => item.path === route.path))
+      ?.key || '',
+)
 
+/** 分组展开状态：默认只展开当前页所在分组 */
+const groupOpen = ref({ basic: true, practice: false })
+
+/** 手风琴：展开某组时收起其他组 */
 function toggleGroup(key) {
-  groupOpen.value[key] = !groupOpen.value[key]
+  const next = !groupOpen.value[key]
+  for (const group of menuGroups) {
+    groupOpen.value[group.key] = false
+  }
+  groupOpen.value[key] = next
 }
+
+/** 切换页面时自动展开当前分组、收起其他分组 */
+watch(
+  () => route.path,
+  () => {
+    if (!activeGroupKey.value) return
+    for (const group of menuGroups) {
+      groupOpen.value[group.key] = group.key === activeGroupKey.value
+    }
+  },
+  { immediate: true },
+)
 
 const filteredGroups = computed(() => {
   const key = keyword.value.trim()
@@ -157,7 +181,7 @@ const selectedProvider = computed({
             :aria-expanded="groupOpen[group.key]"
             @click="toggleGroup(group.key)"
           >
-            <span class="group-dot" />
+            <span class="group-dot" :class="{ active: group.key === activeGroupKey }" />
             <span class="group-title">{{ group.title }}</span>
             <el-icon class="group-arrow" :class="{ closed: !groupOpen[group.key] }">
               <ArrowDown />
@@ -548,6 +572,15 @@ body {
   height: 6px;
   border-radius: 50%;
   background: var(--color-primary);
+  transition:
+    background 0.2s,
+    box-shadow 0.2s;
+}
+
+/* 当前页面所在的分组：圆点变为绿色 */
+.group-dot.active {
+  background: var(--color-success);
+  box-shadow: 0 0 0 3px rgba(52, 168, 83, 0.15);
 }
 
 .group-title {

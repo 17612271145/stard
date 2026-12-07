@@ -275,3 +275,39 @@ export async function generateSpeech(
     throw new Error(err?.response?.data?.error || err?.message || '语音合成失败，请稍后重试')
   }
 }
+
+/**
+ * 图片理解：把图片（data URL）随提示词交给视觉模型，返回模型输出的文本。
+ * 走本地代理 /api/chat，消息体为 OpenAI 视觉格式（text + image_url）。
+ */
+export async function analyzeImage(providerId, imageDataUrl, prompt) {
+  const provider = getProvider(providerId)
+  if (!hasApiKey(provider)) {
+    throw new Error(
+      `模型 ${provider.name} 尚未配置完整：请在配置弹窗完善接口地址与模型名，API Key 由服务端 .env.local 提供`,
+    )
+  }
+
+  try {
+    const { data } = await axios.post(
+      `${PROXY_BASE}/api/chat`,
+      {
+        provider: providerId,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: prompt },
+              { type: 'image_url', image_url: { url: imageDataUrl } },
+            ],
+          },
+        ],
+      },
+      { timeout: 180_000 },
+    )
+    return data.content || ''
+  } catch (err) {
+    if (isProxyDown(err)) throw proxyDownError()
+    throw new Error(err?.response?.data?.error || err?.message || '图片识别失败，请稍后重试')
+  }
+}

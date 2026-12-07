@@ -16,9 +16,9 @@
     },
     {
       "id": "custom-mxctve3d-q3nt",
-      "name": "火山引擎-图文多模",
-      "endpoint": "https://ark.cn-beijing.volces.com/api/v3/embeddings/multimodal",
-      "model": "doubao-embedding-vision",
+      "name": "Kimi-图文模型",
+      "endpoint": "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
+      "model": "kimi-k3-1-pro-261024",
       "apiKeyEnv": "VITE_CUSTOM_MXCTVE3D_Q3NT_API_KEY"
     }
   ],
