@@ -25,6 +25,7 @@ import {
   setProviderId,
 } from './stores/model'
 import ModelConfigDialog from './components/ModelConfigDialog.vue'
+import ScratchCard from './components/ScratchCard.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -165,7 +166,9 @@ const selectedProvider = computed({
 
       <div class="course">
         <h2 class="course-title">智能体开发实践</h2>
-        <p class="course-sub">周亮 · 上海东普科技 高级前端研发 · 12年前端研发经验</p>
+        <ScratchCard class="course-sub">
+          <span>周亮 · 上海东普科技 高级前端研发 · 12年前端研发经验</span>
+        </ScratchCard>
       </div>
 
       <div class="search">
