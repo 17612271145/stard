@@ -39,11 +39,12 @@ const renderedQuickAnswer = computed(() => marked.parse(quickAnswer.value) as st
 const questionSelected = (question: string, index: number) => {
   quickAnswer.value = '';
   const query = (queries[index] ?? []).join(';') || question;
-  const endpoint = '/api/quick-answer';
+  const endpoint = '/api/generate';
   const params = new URLSearchParams({ question, query });
   const eventSource = new EventSource(`${endpoint}?${params.toString()}`);
   eventSource.addEventListener("message", function (e: any) {
-    let { delta } = JSON.parse(e.data);
+    const { uri, delta } = JSON.parse(e.data);
+    if (uri !== 'quick-answer') return;
     quickAnswer.value += delta;
   });
   eventSource.addEventListener('finished', () => {

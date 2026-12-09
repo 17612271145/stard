@@ -4,6 +4,7 @@ import { pipeline } from 'node:stream/promises';
 import { type ChatConfig, Ling } from '@bearbobo/ling';
 import makeQuestionPrompt from '../prompts/make-question.tpl';
 import quickAnswerPrompt from '../prompts/quick-answer.tpl';
+import outlinePrompt from '../prompts/outline.tpl';
 import { search } from './qianfan.search';
 import bodyParser from 'body-parser';
 dotenv.config({
@@ -48,7 +49,11 @@ app.get('/make-question', async (req: { query:any }, res:any) => {
         }
     });
 });
-app.get('/quick-answer', async (req, res) => {
+app.get('/generate', async (req, res) => {
+    const userConfig = {
+        gender: 'female',
+        age: '6',
+    };
     const question = req.query.question as string;
     const query = req.query.query as string;
     let searchResults = '';
@@ -59,23 +64,37 @@ app.get('/quick-answer', async (req, res) => {
     }
     // ------- The work flow start --------
     const ling = new Ling(config);
-    const bot = ling.createBot('quick-answer', {}, {
+    const quickAnswerBot = ling.createBot('quick-answer', {}, {
         response_format: { type: 'text' }
     });
-    bot.addPrompt(quickAnswerPrompt, {
-        gender:'female',
-        age: '6',
+    quickAnswerBot.addPrompt(quickAnswerPrompt, userConfig);
+    const outlineBot = ling.createBot('outline');
+    outlineBot.addPrompt(outlinePrompt, userConfig);
+    if (searchResults) {
+        quickAnswerBot.addPrompt(`参考资料:\n${searchResults}`);
+        outlineBot.addPrompt(`参考资料:\n${searchResults}`);
+    }
+    void quickAnswerBot.chat(question).catch((error: unknown) => {
+        console.error('[generate] quick-answer chat failed:', error);
     });
-    if (searchResults) bot.addPrompt(`参考资料:\n${searchResults}`)
-    bot.chat(question);
-    ling.close();
+    void outlineBot.chat(question).catch((error: unknown) => {
+        console.error('[generate] outline chat failed:', error);
+    });
+    void ling.close().catch((error: unknown) => {
+        console.error('[generate] close failed:', error);
+    });
     // setting below headers for Streaming the data
     res.writeHead(200, {
         'Content-Type': "text/event-stream",
         'Cache-Control': "no-cache",
         'Connection': "keep-alive"
     });
-    pipeline((ling.stream as any), res);
+    void pipeline((ling.stream as any), res).catch((error: unknown) => {
+        if (!res.writableEnded) {
+            console.error('[generate] pipeline failed:', error);
+            res.end();
+        }
+    });
 });
 
 // 启动服务器
