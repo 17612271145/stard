@@ -1,0 +1,29 @@
+{
+  "name": "bearbobo-discovery",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "jiti server & vite",
+    "build": "vue-tsc -b && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@bearbobo/ling": "^1.0.5",
+    "body-parser": "^2.4.0",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "jiti": "^2.7.0",
+    "jsonuri": "^4.0.1",
+    "marked": "^18.4.1",
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "typescript": "~5.7.2",
+    "vite": "^6.0.5",
+    "vue-tsc": "^2.2.0"
+  }
+}
