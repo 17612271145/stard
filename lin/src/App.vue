@@ -268,7 +268,9 @@ let clock: ReturnType<typeof setInterval> | null = null
 let asrSocket: WebSocket | null = null
 let mediaStream: MediaStream | null = null
 let audioContext: AudioContext | null = null
+let micSource: MediaStreamAudioSourceNode | null = null
 let recorderNode: ScriptProcessorNode | null = null
+let silentGain: GainNode | null = null
 let pcmQueue: number[] = []
 let asrBaseText = ''
 
@@ -427,6 +429,28 @@ const toggleAudio = () => {
   playFullAudio()
 }
 
+const getErrorMessage = (error: unknown) => {
+  if (error instanceof Error && error.message) return error.message
+  if (typeof error === 'string' && error) return error
+  return ''
+}
+
+const describeMicError = (error: unknown) => {
+  const name = error instanceof DOMException ? error.name : ''
+  const message = getErrorMessage(error)
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+    return '麦克风权限被拒绝，请允许麦克风后重试（需使用 localhost 或 HTTPS）'
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') {
+    return '未检测到可用的麦克风设备，请检查设备连接或系统输入设置'
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return '麦克风被其他应用占用，请关闭其他录音程序后重试'
+  }
+  if (name === 'AbortError') return '麦克风启动被中断，请重试'
+  return message ? `无法访问麦克风：${message}` : '无法访问麦克风，请检查浏览器权限'
+}
+
 const resampleTo16k = (input: Float32Array, sampleRate: number) => {
   if (sampleRate === 16000) return input
   const ratio = sampleRate / 16000
@@ -467,12 +491,20 @@ const stopMic = () => {
     recorderNode.disconnect()
     recorderNode = null
   }
+  if (micSource) {
+    micSource.disconnect()
+    micSource = null
+  }
+  if (silentGain) {
+    silentGain.disconnect()
+    silentGain = null
+  }
   if (mediaStream) {
     mediaStream.getTracks().forEach((track) => track.stop())
     mediaStream = null
   }
   if (audioContext) {
-    audioContext.close()
+    void audioContext.close().catch(() => {})
     audioContext = null
   }
   pcmQueue = []
@@ -491,16 +523,26 @@ const startRecording = async () => {
   if (isRecording.value || isStreaming.value) return
   asrError.value = ''
   asrBaseText = question.value.trim()
+  let stage: 'microphone' | 'audio' | 'connection' = 'microphone'
 
   try {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error('当前浏览器不支持麦克风采集，或页面不是 localhost/HTTPS 安全上下文')
+    }
+    isRecording.value = true
+    asrStatus.value = '正在请求麦克风权限…'
     mediaStream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true },
     })
+
+    stage = 'audio'
     const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext
-    audioContext = new AudioContextClass({ sampleRate: 16000 })
-    const source = audioContext.createMediaStreamSource(mediaStream)
+    if (!AudioContextClass) throw new Error('当前浏览器不支持 Web Audio')
+    audioContext = new AudioContextClass()
+    if (audioContext.state === 'suspended') await audioContext.resume()
+    micSource = audioContext.createMediaStreamSource(mediaStream)
     recorderNode = audioContext.createScriptProcessor(4096, 1, 1)
-    const silentGain = audioContext.createGain()
+    silentGain = audioContext.createGain()
     silentGain.gain.value = 0
 
     recorderNode.onaudioprocess = (event) => {
@@ -515,10 +557,12 @@ const startRecording = async () => {
       }
     }
 
-    source.connect(recorderNode)
+    micSource.connect(recorderNode)
     recorderNode.connect(silentGain)
     silentGain.connect(audioContext.destination)
 
+    stage = 'connection'
+    asrStatus.value = '正在连接语音识别…'
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     const socket = new WebSocket(`${protocol}//${location.host}/api/asr`)
     socket.binaryType = 'arraybuffer'
@@ -548,7 +592,8 @@ const startRecording = async () => {
       }
     }
 
-    socket.onerror = () => {
+    socket.onerror = (event) => {
+      console.error('语音识别连接错误:', event)
       asrError.value = '语音识别连接失败，请检查服务配置'
       stopMic()
       closeAsr()
@@ -557,11 +602,16 @@ const startRecording = async () => {
     socket.onclose = () => {
       if (asrSocket === socket) asrSocket = null
     }
-
-    isRecording.value = true
-    asrStatus.value = '正在连接语音识别…'
   } catch (error) {
-    asrError.value = '无法访问麦克风，请检查浏览器权限'
+    const detail = getErrorMessage(error)
+    console.error(`语音输入初始化失败（${stage}）:`, error)
+    if (stage === 'microphone') {
+      asrError.value = describeMicError(error)
+    } else if (stage === 'audio') {
+      asrError.value = detail ? `音频处理初始化失败：${detail}` : '音频处理初始化失败，请检查浏览器音频设置'
+    } else {
+      asrError.value = detail ? `语音识别连接失败：${detail}` : '语音识别连接失败，请检查服务配置'
+    }
     stopMic()
     closeAsr()
   }
