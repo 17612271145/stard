@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "jiti server & vite",
+    "dev": "jiti lib/service/index.ts & vite",
     "build": "vue-tsc -b && vite build",
     "preview": "vite preview"
   },

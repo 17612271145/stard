@@ -3,7 +3,8 @@ import express from 'express';
 import { pipeline } from 'node:stream/promises';
 import { type ChatConfig, Ling } from '@bearbobo/ling';
 import makeQuestionPrompt from '../prompts/make-question.tpl';
-import quickAnswerPrompt from '../prompts/quick-answer.tpl.ts';
+import quickAnswerPrompt from '../prompts/quick-answer.tpl';
+import { search } from './qianfan.search';
 import bodyParser from 'body-parser';
 dotenv.config({
     path: ['.env.local', '.env']
@@ -27,18 +28,35 @@ app.get('/make-question', async (req: { query:any }, res:any) => {
     const ling = new Ling(config);
     const bot = ling.createBot();
     bot.addPrompt(makeQuestionPrompt);
-    bot.chat(question);
-    ling.close();
+    void bot.chat(question).catch((error: unknown) => {
+        console.error('[make-question] chat failed:', error);
+        if (!res.writableEnded) res.end();
+    });
+    void ling.close().catch((error: unknown) => {
+        console.error('[make-question] close failed:', error);
+    });
     // setting below headers for Streaming the data
     res.writeHead(200, {
         'Content-Type': "text/event-stream",
         'Cache-Control': "no-cache",
         'Connection': "keep-alive"
     });
-    pipeline((ling.stream as any), res);
+    void pipeline((ling.stream as any), res).catch((error: unknown) => {
+        if (!res.writableEnded) {
+            console.error('[make-question] pipeline failed:', error);
+            res.end();
+        }
+    });
 });
 app.get('/quick-answer', async (req, res) => {
     const question = req.query.question as string;
+    const query = req.query.query as string;
+    let searchResults = '';
+    if (query) {
+        const queries = query.split(';');
+        const promises = queries.map((query) => search(query));
+        searchResults = JSON.stringify(await Promise.all(promises));
+    }
     // ------- The work flow start --------
     const ling = new Ling(config);
     const bot = ling.createBot('quick-answer', {}, {
@@ -48,6 +66,7 @@ app.get('/quick-answer', async (req, res) => {
         gender:'female',
         age: '6',
     });
+    if (searchResults) bot.addPrompt(`参考资料:\n${searchResults}`)
     bot.chat(question);
     ling.close();
     // setting below headers for Streaming the data

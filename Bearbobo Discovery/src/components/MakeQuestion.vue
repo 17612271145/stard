@@ -6,15 +6,15 @@ defineProps({
   }
 });
 const emit = defineEmits(['selection'])
-const selection = (question: string) => {
-  emit('selection', question)
+const selection = (question: string, index: number) => {
+  emit('selection', question, index)
 }
 </script>
 <template>
   <div class="questions">
     <div>我猜你想要问的是：</div>
     <div v-for="(question, index) in questions" :key="index">
-      <div class="question selection" @click="selection(question as string)">{{ question }}</div>
+      <div class="question selection" @click="selection(question as string, index)">{{ question }}</div>
     </div>
   </div>
 </template>
