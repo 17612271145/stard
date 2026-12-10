@@ -6,6 +6,7 @@ import makeQuestionPrompt from '../prompts/make-question.tpl';
 import quickAnswerPrompt from '../prompts/quick-answer.tpl';
 import outlinePrompt from '../prompts/outline.tpl';
 import { search } from './qianfan.search';
+import { generateImage } from './generate-image';
 import bodyParser from 'body-parser';
 dotenv.config({
     path: ['.env.local', '.env']
@@ -70,6 +71,21 @@ app.get('/generate', async (req, res) => {
     quickAnswerBot.addPrompt(quickAnswerPrompt, userConfig);
     const outlineBot = ling.createBot('outline');
     outlineBot.addPrompt(outlinePrompt, userConfig);
+    outlineBot.addFilter('image_prompt');
+    let coverImageStarted = false;
+    outlineBot.addListener('string-response', ({ uri, delta }: { uri: string; delta: string }) => {
+        if (coverImageStarted || uri !== 'outline/image_prompt') return;
+        coverImageStarted = true;
+        void ling.handleTask(async () => {
+            const { error, url } = await generateImage(`A full-size picture suitable as a cover for children's picture books that depicts ${delta}. DO NOT use any text or symbols.`);
+            if (error) {
+                console.error('[generate] cover image failed:', error);
+            }
+            ling.sendEvent({ uri: 'cover_image', delta: url });
+        }).catch((error: unknown) => {
+            console.error('[generate] cover image task failed:', error);
+        });
+    });
     if (searchResults) {
         quickAnswerBot.addPrompt(`参考资料:\n${searchResults}`);
         outlineBot.addPrompt(`参考资料:\n${searchResults}`);
@@ -94,6 +110,13 @@ app.get('/generate', async (req, res) => {
             console.error('[generate] pipeline failed:', error);
             res.end();
         }
+    });
+});
+app.post('/gen-image', async (req, res) => {
+    const { prompt } = req.body;
+    const { url } = await generateImage(prompt);
+    res.json({
+        url
     });
 });
 

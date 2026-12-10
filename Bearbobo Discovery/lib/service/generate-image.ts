@@ -1,4 +1,6 @@
 const FALLBACK_IMAGE = 'https://res.bearbobo.com/resource/upload/vNg4ALJv/6659895-ox36cbkajrr.png';
+const IMAGE_CACHE_TTL = 10 * 60 * 1000;
+const imageCache = new Map<string, { url: string; expiresAt: number }>();
 
 interface CogViewResponse {
     data?: Array<{
@@ -12,6 +14,14 @@ interface CogViewResponse {
 }
 
 export async function generateImage(prompt: string): Promise<{ error: string, url: string }> {
+    const cached = imageCache.get(prompt);
+    if (cached && cached.expiresAt > Date.now()) {
+        return {
+            error: '',
+            url: cached.url,
+        };
+    }
+
     const apiKey = process.env.VITE_COGVIEW_API_KEY;
     if (!apiKey) {
         return {
@@ -23,6 +33,7 @@ export async function generateImage(prompt: string): Promise<{ error: string, ur
     const endpoint = (process.env.VITE_COGVIEW_END_POINT || 'https://open.bigmodel.cn/api/paas/v4')
         .replace(/\/+$/, '');
     const modelName = process.env.VITE_COGVIEW_MODEL_NAME || 'cogview-3-flash';
+    const size = process.env.VITE_COGVIEW_IMAGE_SIZE || '768x768';
 
     try {
         const res = await fetch(`${endpoint}/images/generations`, {
@@ -34,7 +45,7 @@ export async function generateImage(prompt: string): Promise<{ error: string, ur
             body: JSON.stringify({
                 model: modelName,
                 prompt,
-                size: '1024x1024',
+                size,
             }),
         });
 
@@ -55,6 +66,15 @@ export async function generateImage(prompt: string): Promise<{ error: string, ur
                 error: 'No result',
                 url: FALLBACK_IMAGE,
             };
+        }
+
+        imageCache.set(prompt, {
+            url,
+            expiresAt: Date.now() + IMAGE_CACHE_TTL,
+        });
+        if (imageCache.size > 50) {
+            const oldestKey = imageCache.keys().next().value;
+            if (oldestKey) imageCache.delete(oldestKey);
         }
 
         return {
