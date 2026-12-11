@@ -1,0 +1,31 @@
+{
+  "name": "get-offer-ai",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "jiti server & vite",
+    "build": "vue-tsc -b && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@bearbobo/ling": "^1.0.5",
+    "body-parser": "^2.4.0",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "jiti": "^2.7.0",
+    "microsoft-cognitiveservices-speech-sdk": "^1.53.0",
+    "universal-cookie": "^8.1.2",
+    "vue": "^3.5.47",
+    "vue-codemirror": "^6.1.1"
+  },
+  "devDependencies": {
+    "@types/body-parser": "^2.2.0",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.2",
+    "vue-tsc": "^3.4.1"
+  }
+}
