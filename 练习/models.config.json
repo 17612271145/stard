@@ -1,0 +1,43 @@
+{
+  "models": [
+    {
+      "id": "custom-mx8cp6tm-ec47",
+      "name": "火山引擎-文生语音",
+      "endpoint": "https://ark.cn-beijing.volces.com/api/v3/contents/generations",
+      "model": "doubao-seed-audio-1-5-261128",
+      "apiKeyEnv": "VITE_CUSTOM_MX8CP6TM_EC47_API_KEY"
+    },
+    {
+      "id": "custom-mx8p2w3c-wf91",
+      "name": "火山引擎-背景音乐",
+      "endpoint": "https://openspeech.bytedance.com/api/v3/tts/create",
+      "model": "seed-audio-1.0",
+      "apiKeyEnv": "VITE_CUSTOM_MX8P2W3C_WF91_API_KEY"
+    },
+    {
+      "id": "custom-mxctve3d-q3nt",
+      "name": "Kimi-图文模型",
+      "endpoint": "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
+      "model": "kimi-k3-1-pro-261024",
+      "apiKeyEnv": "VITE_CUSTOM_MXCTVE3D_Q3NT_API_KEY"
+    }
+  ],
+  "overrides": {
+    "cogview": {
+      "name": "智谱-文生图",
+      "endpoint": "https://open.bigmodel.cn/api/paas/v4/images/generations",
+      "model": "cogview-3-flash"
+    },
+    "deepseek": {
+      "name": "DeepSeek-文本",
+      "endpoint": "https://api.deepseek.com/chat/completions",
+      "model": "deepseek-chat"
+    }
+  },
+  "removed": [
+    "moonshot",
+    "qwen",
+    "openai",
+    "zhipu"
+  ]
+}
