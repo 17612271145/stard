@@ -1,2 +1,0 @@
-# 用户注册列表：username=salt|passwordHash|createdAt（scrypt 加盐哈希，不存明文密码）
-zl899678=c13c3950de8961b5783b0c46d58aec40|2bc1bfc350a9a10177e0728c1d7f9e78f847d10be3670f116846b66df0d8dbc1|2026-12-03T09:30:20.985Z
