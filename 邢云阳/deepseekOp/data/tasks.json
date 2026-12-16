@@ -1,0 +1,18 @@
+[
+  {
+    "title": "整理需求清单",
+    "status": "todo"
+  },
+  {
+    "title": "搭建项目骨架",
+    "status": "doing"
+  },
+  {
+    "title": "编写项目文档",
+    "status": "todo"
+  },
+  {
+    "title": "验证 CLI 输出",
+    "status": "done"
+  }
+]
