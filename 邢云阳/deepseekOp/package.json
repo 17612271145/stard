@@ -9,7 +9,8 @@
   },
   "scripts": {
     "start": "node src/cli.js",
-    "test": "node --test"
+    "test": "node --test",
+    "deepseek": "nvm use 24 && npx --yes @deepseek-ai/dsh@latest web"
   },
   "engines": {
     "node": ">=18"
