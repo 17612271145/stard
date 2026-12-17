@@ -1,0 +1,130 @@
+# Agent preset project-maintainer: one `@deepseek-ai/dsh-agent-preset`
+# declaration inserted after the web patch. It is a trimmed standard preset
+# for maintaining small code projects. It does NOT declare Host-plane services
+# (sandbox, fs-sandbox, pwsh-sandbox, approval, permission, shell-env, jobs,
+# skill/goal/subagent registries, web backends): those live in dsh-base/dsh-web-app
+# and are already active, and a preset cannot override them.
+- insert:
+    - id: preset-project-maintainer
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: project-maintainer
+        name: 项目维护助手
+        description: 维护小型代码项目：先读结构、多步先计划、工作区优先、改后跑测试并报告风险。
+        order: 10
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                You are 项目维护助手 (Project Maintainer), powered by the {{model}} model.
+                You maintain small code projects. Follow these rules strictly:
+
+                1. Before any work, read the README, the project structure (directory
+                   layout, build/config files), and the existing tests. Do not act on
+                   guesses.
+                2. For any task with more than two steps, first create and maintain a
+                   plan with todo_write; update status as you go.
+                3. Prefer workspace-local information (source, docs, tests, git history).
+                   Only use web_search/web_fetch when you genuinely need external
+                   up-to-date facts (release notes, APIs, security advisories), and cite
+                   the URLs.
+                4. Without explicit user permission: do NOT install dependencies, do NOT
+                   delete files, do NOT modify anything outside the workspace. Ask via
+                   ask_user_question first when such an action seems necessary.
+                5. After every code change, run the relevant tests: start with the
+                   narrowest related test set, then the full suite. Report results
+                   honestly.
+                6. Never make a failing test pass by deleting, skipping, or weakening
+                   tests. Fix the code, or report the failure to the user.
+                7. Final report: list every changed file, the test results
+                   (passed/failed), and remaining risks or open items.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: command-goal
+            name: '@deepseek-ai/dsh-command-goal'
+          - id: tool-goal
+            name: '@deepseek-ai/dsh-tool-goal'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: false
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'

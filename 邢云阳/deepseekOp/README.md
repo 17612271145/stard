@@ -36,6 +36,25 @@ done: 1
 total: 4
 ```
 
+### 仅输出统计数量
+
+使用 `--summary-only` 只输出 `todo`、`doing`、`done` 和 `total` 的数量，不显示标题行和任务明细：
+
+```bash
+npm start -- --summary-only
+```
+
+输出：
+
+```text
+todo: 2
+doing: 1
+done: 1
+total: 4
+```
+
+`--summary-only` 不能与 `--status` 同时使用，否则会报错并以退出码 `1` 退出。
+
 ### 按状态筛选
 
 使用 `--status` 只显示指定状态的任务。`npm start` 后面的 `--` 用于把参数传给脚本：
@@ -63,9 +82,10 @@ node src/cli.js --status=done
 | 选项 | 说明 |
 | --- | --- |
 | `--status <状态>` | 只显示指定状态的任务，状态只能是 `todo`、`doing`、`done`；也支持 `--status=<状态>` |
+| `--summary-only` | 只输出 `todo`、`doing`、`done` 和 `total` 的数量，不显示任务明细；不能与 `--status` 同时使用 |
 | `-h`, `--help` | 显示帮助信息 |
 
-当没有匹配的任务时，会显示该状态的数量 `0` 和“没有匹配的任务”。参数错误、状态无效或任务数据格式错误时，错误信息会输出到标准错误，退出码为 `1`。
+当没有匹配的任务时，会显示该状态的数量 `0` 和“没有匹配的任务”。参数错误、状态无效、`--summary-only` 与 `--status` 同时使用或任务数据格式错误时，错误信息会输出到标准错误，退出码为 `1`。
 
 ## 数据格式
 
@@ -106,7 +126,7 @@ npm test
 该命令实际执行 `node --test`，会自动发现并运行 `test/` 下的测试文件：
 
 - `test/tasks.test.js`：测试任务校验、统计、筛选、读取数据文件及错误处理。
-- `test/cli.test.js`：通过子进程测试命令行默认统计、`--status` 过滤、帮助信息和错误退出码。
+- `test/cli.test.js`：通过子进程测试命令行默认统计、`--status` 过滤、`--summary-only`、帮助信息和错误退出码。
 
 ## 项目结构
 

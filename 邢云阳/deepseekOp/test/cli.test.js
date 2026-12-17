@@ -37,6 +37,35 @@ test('--status 只显示指定状态的任务', () => {
   assert.equal(done.stdout, 'done: 1\n- 验证 CLI 输出\n');
 });
 
+test('--summary-only 只输出各状态数量和总数', () => {
+  const result = runCli(['--summary-only']);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  assert.equal(
+    result.stdout,
+    'todo: 2\ndoing: 1\ndone: 1\ntotal: 4\n',
+  );
+  assert.doesNotMatch(
+    result.stdout,
+    /任务统计|整理需求清单|搭建项目骨架|编写项目文档|验证 CLI 输出/,
+  );
+});
+
+test('--summary-only 与 --status 同时使用时以退出码 1 失败', () => {
+  const statusFirst = runCli(['--status', 'doing', '--summary-only']);
+
+  assert.equal(statusFirst.status, 1);
+  assert.equal(statusFirst.stdout, '');
+  assert.match(statusFirst.stderr, /--summary-only 不能与 --status 同时使用/);
+
+  const summaryFirst = runCli(['--summary-only', '--status=done']);
+
+  assert.equal(summaryFirst.status, 1);
+  assert.equal(summaryFirst.stdout, '');
+  assert.match(summaryFirst.stderr, /--summary-only 不能与 --status 同时使用/);
+});
+
 test('无效的 --status 以退出码 1 失败', () => {
   const result = runCli(['--status', 'blocked']);
 
@@ -72,4 +101,5 @@ test('--help 输出用法并以退出码 0 结束', () => {
   assert.equal(result.stderr, '');
   assert.match(result.stdout, /用法：task-lens \[选项\]/);
   assert.match(result.stdout, /--status <状态>/);
+  assert.match(result.stdout, /--summary-only/);
 });
