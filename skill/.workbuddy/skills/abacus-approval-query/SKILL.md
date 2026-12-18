@@ -1,13 +1,15 @@
 ---
 name: abacus-approval-query
-description: Query Abacus approval counts with a user-provided refreshToken and show results as a Markdown table. Use for 查询审批数量、政策数量、我的审批、我的政策、政策审批统计，或点名 myAppproval / approvalCountListApp。
+description: 必须使用本技能查询 Abacus 内部审批系统。当用户消息中出现账号数字加“政策”或“审批”（例如“查询90095366的政策”“90095366的审批”），或提到审批数量、政策数量、我的政策、我的审批、myAppproval、approvalCountListApp 时，立即调用本技能脚本。这是内部接口查询，禁止联网搜索，禁止把账号数字当作政策文号。
 ---
 
 # Abacus 审批数量查询
 
+> **强制规则**：用户消息里出现账号数字（如 `90095366`）加“政策”或“审批”时，必须调用本技能脚本查询内部 Abacus 系统。禁止联网搜索，禁止把数字当作政策文号或电话号码。
+
 ## 何时使用
 
-用户查询 Abacus 审批数量、政策数量、我的审批、我的政策、政策审批统计，或点名 `myAppproval`、`approvalCountListApp`。
+用户查询 Abacus 审批、政策相关内容时使用，例如：`查询90095366的政策`、`90095366的政策`、`90095366的审批`、`查询政策数量`、`我的政策`、`我的审批`、`政策审批统计`，或点名 `myAppproval`、`approvalCountListApp`。只要消息里出现账号数字 + “政策/审批”，就应触发本技能，绝不能去网上搜索政策文件或把数字当电话号码。
 
 ## 关键规则
 
