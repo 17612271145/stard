@@ -118,6 +118,41 @@ python .workbuddy/skills/abacus-approval-query/scripts/query_approval_counts.py 
 $env:ABACUS_TOKEN_FIELD = "refresh_token"
 ```
 
+## 2.1 政策列表接口
+
+- URL：`http://sit-abacus.jxnq.net:30683/api/approval/myAppproval/approvalWholeList`
+- Method：`POST`
+- 请求头与审批统计接口相同：`authorization: Basic ...`、`blade-auth: bearer <access_token>`、`Content-Type: application/json`
+- 请求体（默认值）：
+
+```json
+{
+  "current": 1,
+  "order": "",
+  "sort": "",
+  "batchType": "",
+  "feeType": "",
+  "startDt": "2026-09-18",
+  "endDt": "2026-12-18",
+  "searchKey": "",
+  "size": 10,
+  "status": 2,
+  "userCd": "90000720",
+  "rejectType": 0,
+  "approvalType": "11",
+  "profitType": "",
+  "auditDesc": "",
+  "levelCode": "",
+  "recordType": ""
+}
+```
+
+- 日期默认近 3 个月（脚本自动计算），用户可通过描述指定起止日期。
+- `size` 默认 10，用户可指定条数。
+- 响应：`data.records` 为政策列表，`data.total` 为总数。列表字段包括 `policyCd`、`policyNm`、`statusNm`、`siteNm`、`applyTime`、`auditNmNow`。
+
+汇总表格的 `statusNm` 一律是纯文本，number 列只显示数字和颜色圆点；两列都不能是链接。特别注意：WorkBuddy 会把 `[文字](#锚点)` 当成相对文件路径，点击时报「Windows 找不到文件 index.html」，因此严禁使用页内锚点链接。汇总表格下方依次输出各状态的政策清单：每个状态是一个原生 `<details>` 折叠块，`<summary>` 写「状态名（共 N 条）」，点击就地展开/收起，不产生跳转。政策明细表以原始 HTML 输出：外层 `div` 使用 `overflow-x:auto`，表头及数据单元格使用 `white-space:nowrap`，实现表头不换行、宽表可横向滚动。价格政策/专项政策使用 `approvalType=11/12` 且 `status=2`；其他状态使用该行 `statusCd`，`approvalType` 传空字符串。
+
 ## 3. 脚本用法
 
 默认行为：**在窗口输出 Markdown 表格**（只有 `statusNm`、`number` 两列），表格上方输出 `导出：[导出图片](output/...png)` 行；PNG 图片是导出产物。
@@ -134,6 +169,12 @@ python .workbuddy/skills/abacus-approval-query/scripts/query_approval_counts.py 
 
 # 输出全部列（表格和导出文件都包含）
 python .workbuddy/skills/abacus-approval-query/scripts/query_approval_counts.py --refresh-token "<用户输入的 refreshToken>" --all-columns
+
+# 直接查政策列表（默认近3个月、10条、status=2、approvalType=11）
+python .workbuddy/skills/abacus-approval-query/scripts/query_approval_counts.py --refresh-token "<用户输入的 refreshToken>" --policy-list
+
+# 指定日期和条数
+python .workbuddy/skills/abacus-approval-query/scripts/query_approval_counts.py --refresh-token "<用户输入的 refreshToken>" --policy-list --start 2026-10-01 --end 2026-12-18 --size 20
 
 # 输出原始 JSON（不生成图片、没有导出列）
 python .workbuddy/skills/abacus-approval-query/scripts/query_approval_counts.py --refresh-token "<用户输入的 refreshToken>" --json

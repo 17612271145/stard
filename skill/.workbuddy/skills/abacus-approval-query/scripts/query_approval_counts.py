@@ -3,12 +3,15 @@
 
 import argparse
 import base64
+import calendar
+import calendar
 import html
 import json
 import os
 import subprocess
 import sys
 import tempfile
+from datetime import date
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -20,6 +23,10 @@ AUTH_URL = os.getenv(
 APPROVAL_URL = os.getenv(
     "ABACUS_APPROVAL_URL",
     "http://sit-abacus.jxnq.net:30683/api/approval/myAppproval/approvalCountListApp",
+)
+POLICY_LIST_URL = os.getenv(
+    "ABACUS_POLICY_LIST_URL",
+    "http://sit-abacus.jxnq.net:30683/api/approval/myAppproval/approvalWholeList",
 )
 GRANT_TYPE = os.getenv("ABACUS_GRANT_TYPE", "commander")
 REFRESH_TOKEN = os.getenv("ABACUS_REFRESH_TOKEN", "")
@@ -93,6 +100,126 @@ def fetch_approval_counts(token):
         "blade-auth": BEARER_PREFIX + token,
     }
     return post_json(APPROVAL_URL, {}, headers)
+
+
+def default_date_range():
+    end = date.today()
+    year = end.year
+    month = end.month - 3
+    while month <= 0:
+        month += 12
+        year -= 1
+    start = date(year, month, min(end.day, calendar.monthrange(year, month)[1]))
+    return start.isoformat(), end.isoformat()
+
+
+def fetch_policy_list(token, user_cd, status=2, approval_type="11", start_dt=None,
+                      end_dt=None, size=10, search_key=""):
+    if not start_dt or not end_dt:
+        default_start, default_end = default_date_range()
+        start_dt = start_dt or default_start
+        end_dt = end_dt or default_end
+    body = {
+        "current": 1,
+        "order": "",
+        "sort": "",
+        "batchType": "",
+        "feeType": "",
+        "startDt": start_dt,
+        "endDt": end_dt,
+        "searchKey": search_key,
+        "size": int(size),
+        "status": int(status),
+        "userCd": user_cd,
+        "rejectType": 0,
+        "approvalType": str(approval_type),
+        "profitType": "",
+        "auditDesc": "",
+        "levelCode": "",
+        "recordType": "",
+    }
+    headers = {
+        "Content-Type": "application/json",
+        "authorization": BASIC_AUTH,
+        "blade-auth": BEARER_PREFIX + token,
+    }
+    return post_json(POLICY_LIST_URL, body, headers)
+
+
+def render_policy_table(records):
+    """渲染政策清单表格：表头不换行，宽表支持横向滚动。"""
+    if not records:
+        return "_未查询到政策记录_"
+    columns = ["policyCd", "policyNm", "statusNm", "siteNm", "applyTime", "auditNmNow"]
+    head = "".join(
+        '<th style="white-space:nowrap;padding:6px 10px;border:1px solid #888;'
+        'text-align:left;">{}</th>'.format(html.escape(col))
+        for col in columns
+    )
+    body_rows = []
+    for record in records:
+        cells = []
+        for key in columns:
+            value = record.get(key)
+            if value is None:
+                text = ""
+            elif isinstance(value, (dict, list)):
+                text = json.dumps(value, ensure_ascii=False)
+            else:
+                text = str(value)
+            cells.append(
+                '<td style="white-space:nowrap;padding:6px 10px;border:1px solid #888;">{}</td>'.format(
+                    html.escape(text)
+                )
+            )
+        body_rows.append("<tr>{}</tr>".format("".join(cells)))
+    return (
+        '<div style="overflow-x:auto;max-width:100%;margin:6px 0;">'
+        '<table style="border-collapse:collapse;white-space:nowrap;font-size:13px;">'
+        '<thead><tr>{}</tr></thead><tbody>{}</tbody></table></div>'
+    ).format(head, "".join(body_rows))
+
+
+def export_policy_html(records, out, user_cd, approval_type, start_dt, end_dt, total):
+    columns = ("policyCd", "policyNm", "statusNm", "siteNm", "applyTime", "auditNmNow")
+    rows = []
+    for record in records:
+        cells = []
+        for key in columns:
+            text = stringify(record.get(key))
+            cells.append(
+                '<td title="{0}">{1}</td>'.format(
+                    html.escape(text, quote=True), html.escape(text)
+                )
+            )
+        rows.append("<tr>" + "".join(cells) + "</tr>")
+    document = """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><style>
+body{{font-family:"Microsoft YaHei",sans-serif;color:#1a1a1a;background:#fff;margin:0;padding:24px 28px;}}
+h1{{font-size:22px;margin:0 0 8px;}}.meta{{font-size:13px;color:#555;margin-bottom:16px;}}
+table{{table-layout:fixed;border-collapse:collapse;width:100%;font-size:13px;}}
+th,td{{border:1px solid #ccc;padding:7px 9px;text-align:left;vertical-align:middle;
+white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}}
+th{{background:#f4f6f9;font-weight:600;}}
+tbody tr:nth-child(even) td{{background:#fafbfc;}}
+</style></head><body>
+<h1>政策列表</h1>
+<div class="meta">账号：__USER__　类型：__TYPE__　日期：__START__ 至 __END__　共 __TOTAL__ 条</div>
+<table>
+<colgroup><col style="width:120px"><col style="width:230px"><col style="width:95px"><col><col style="width:150px"><col style="width:90px"></colgroup>
+<thead><tr><th>政策编号</th><th>政策名称</th><th>状态</th><th>公司</th><th>申请时间</th><th>当前审核人</th></tr></thead>
+<tbody>__ROWS__</tbody></table></body></html>"""
+    document = document.replace("{{", "{").replace("}}", "}")
+    document = (
+        document.replace("__USER__", html.escape(str(user_cd)))
+        .replace("__TYPE__", html.escape(str(approval_type)))
+        .replace("__START__", html.escape(str(start_dt)))
+        .replace("__END__", html.escape(str(end_dt)))
+        .replace("__TOTAL__", html.escape(str(total)))
+        .replace("__ROWS__", "".join(rows))
+    )
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(document, encoding="utf-8")
+    return out
 
 
 def extract_rows(result):
@@ -339,6 +466,14 @@ def main():
         help="颜色标记模式：both=HTML颜色+彩色圆点(默认)，emoji=仅圆点，html=仅HTML颜色，none=无标记",
     )
     parser.add_argument("--json", action="store_true", help="输出原始 JSON，不生成图片")
+    parser.add_argument("--policy-list", action="store_true", help="查询政策列表 approvalWholeList，而非审批统计")
+    parser.add_argument("--status", default="2", help="政策列表状态，默认 2")
+    parser.add_argument("--approval-type", default="11", help="政策类型，默认 11")
+    parser.add_argument("--start", default=None, help="开始日期 YYYY-MM-DD，默认近 3 个月")
+    parser.add_argument("--end", default=None, help="结束日期 YYYY-MM-DD，默认今天")
+    parser.add_argument("--size", default="10", help="列表条数，默认 10")
+    parser.add_argument("--search-key", default="", help="政策列表搜索关键字")
+    parser.add_argument("--no-policy-link", action="store_true", help="政策数字不生成可点击列表链接")
     parser.add_argument("--text", action="store_true", help="兼容旧参数：默认已输出 Markdown 表格")
     parser.add_argument("--no-image", action="store_true", help="不生成图片，导出列将不可用")
     parser.add_argument("--image", action="store_true", help="兼容旧参数：默认已生成图片，无需指定")
@@ -356,7 +491,28 @@ def main():
         sys.exit(2)
 
     try:
+        account = "".join(ch for ch in refresh_token if ch.isdigit()) or "user"
+        default_start, default_end = default_date_range()
+        start_dt = args.start or default_start
+        end_dt = args.end or default_end
         token = fetch_token(refresh_token, args.token_field)
+
+        if args.policy_list:
+            data = fetch_policy_list(
+                token, account, args.status, args.approval_type,
+                start_dt, end_dt, args.size, args.search_key,
+            )
+            if args.json:
+                print(json.dumps(data, ensure_ascii=False, indent=2))
+                return
+            payload = data.get("data") if isinstance(data, dict) else None
+            records = payload.get("records", []) if isinstance(payload, dict) else []
+            total = payload.get("total", len(records)) if isinstance(payload, dict) else len(records)
+            print("共 {} 条".format(total))
+            print()
+            print(render_policy_table(records))
+            return
+
         result = fetch_approval_counts(token)
         if args.json:
             print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -364,20 +520,26 @@ def main():
         rows = extract_rows(result)
         if not args.all_columns:
             rows = [
+                {key: row.get(key) for key in ("statusCd", "statusNm", "number")}
+                if isinstance(row, dict) else row
+                for row in rows
+            ]
+        export_rows = (
+            rows if args.all_columns else [
                 {key: row.get(key) for key in ("statusNm", "number")}
                 if isinstance(row, dict) else row
                 for row in rows
             ]
-        account = "".join(ch for ch in refresh_token if ch.isdigit()) or "user"
+        )
         stem = "{}_{}".format(account, policy_total(rows))
         image_path = None
         pdf_path = None
         if not args.no_image:
             image_out = args.image_path or str(PDF_OUTPUT_DIR / (stem + ".png"))
-            image_path = export_image(rows, account, args.stamp, image_out)
+            image_path = export_image(export_rows, account, args.stamp, image_out)
         if args.pdf:
             pdf_out = args.pdf_path or str(PDF_OUTPUT_DIR / (stem + ".pdf"))
-            pdf_path = export_pdf(rows, account, args.stamp, pdf_out)
+            pdf_path = export_pdf(export_rows, account, args.stamp, pdf_out)
 
         links = []
         if image_path:
@@ -388,7 +550,48 @@ def main():
             print("导出：" + " ".join(links))
             print()
 
-        print(render_markdown_table(rows, args.color_mode))
+        display_rows = []
+        policy_sections = []
+        for row in rows:
+            display_row = (
+                {key: value for key, value in row.items() if key != "statusCd"}
+                if isinstance(row, dict) else {"value": row}
+            )
+            if not args.no_policy_link and isinstance(row, dict):
+                status_cd = stringify(row.get("statusCd"))
+                is_policy = row.get("statusNm") in ("价格政策", "专项政策")
+                approval_type = status_cd if is_policy else ""
+                list_status = args.status if is_policy else status_cd
+                data = fetch_policy_list(
+                    token, account, list_status, approval_type,
+                    start_dt, end_dt, args.size, args.search_key,
+                )
+                payload = data.get("data") if isinstance(data, dict) else None
+                records = payload.get("records", []) if isinstance(payload, dict) else []
+                total = payload.get("total", len(records)) if isinstance(payload, dict) else len(records)
+                suffix = approval_type or "all"
+                html_out = PDF_OUTPUT_DIR / "policy_list_{}_{}_{}.html".format(
+                    account, list_status, suffix
+                )
+                export_policy_html(records, html_out, account, approval_type, start_dt, end_dt, total)
+                status_name = stringify(row.get("statusNm"))
+                section = [
+                    '<details style="margin:8px 0;">',
+                    '<summary style="cursor:pointer;font-weight:600;padding:4px 0;">{}（共 {} 条）</summary>'.format(
+                        html.escape(status_name), total
+                    ),
+                    render_policy_table(records),
+                    "</details>",
+                    "",
+                ]
+                policy_sections.append("\n".join(section))
+                # 汇总表格状态名保持纯文本：WorkBuddy 会把 #锚点 链接当文件路径打开而报错。
+            display_rows.append(display_row)
+
+        print(render_markdown_table(display_rows, args.color_mode))
+        if policy_sections:
+            print()
+            print("\n".join(policy_sections))
         if image_path:
             print("IMAGE: {}".format(image_path))
         if pdf_path:
