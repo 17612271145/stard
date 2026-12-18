@@ -215,9 +215,9 @@ def build_report_html(rows, account, stamp_uri, image_mode=False):
 @page {{ size: A4; margin: 16mm; }}
 * {{ box-sizing: border-box; }}
 body {{ margin: 0; font-family: "Microsoft YaHei", "SimHei", sans-serif; color: #1a1a1a; background: #fff; }}
-body.image-mode {{ background: #eef1f5; padding: 28px 0; }}
+body.image-mode {{ background: #fff; padding: 0; }}
 .page {{ width: 100%; max-width: 760px; margin: 0 auto; padding: 36px 44px 44px; background: #fff; }}
-body.image-mode .page {{ box-shadow: 0 10px 36px rgba(20, 30, 50, 0.10); border-radius: 10px; }}
+body.image-mode .page {{ box-shadow: none; border-radius: 0; }}
 h1 {{ font-size: 30px; line-height: 1.25; margin: 0 0 14px; font-weight: 800; letter-spacing: 0.5px; }}
 .meta {{ font-size: 15px; color: #555; margin-bottom: 24px; }}
 .wrap {{ position: relative; width: 100%; }}
@@ -279,7 +279,7 @@ def render_report(rows, account, out, stamp_path=None, kind="pdf"):
         else:
             command += [
                 "--hide-scrollbars",
-                "--window-size=900,1200",
+                "--window-size=900,820",
                 "--screenshot={}".format(out.resolve()),
             ]
         command.append(html_path.resolve().as_uri())
@@ -301,6 +301,17 @@ def export_pdf(rows, account, stamp_path=None, output_path=None):
 def export_image(rows, account, stamp_path=None, output_path=None):
     out = Path(output_path) if output_path else PDF_OUTPUT_DIR / "approval_counts_{}.png".format(account)
     return render_report(rows, account, out, stamp_path, "image")
+
+
+def policy_total(rows):
+    total = 0
+    for row in rows:
+        if isinstance(row, dict) and row.get("statusNm") in ("价格政策", "专项政策"):
+            try:
+                total += int(float(row.get("number")))
+            except (TypeError, ValueError):
+                pass
+    return total
 
 
 def main():
@@ -358,12 +369,15 @@ def main():
                 for row in rows
             ]
         account = "".join(ch for ch in refresh_token if ch.isdigit()) or "user"
+        stem = "{}_{}".format(account, policy_total(rows))
         image_path = None
         pdf_path = None
         if not args.no_image:
-            image_path = export_image(rows, account, args.stamp, args.image_path)
+            image_out = args.image_path or str(PDF_OUTPUT_DIR / (stem + ".png"))
+            image_path = export_image(rows, account, args.stamp, image_out)
         if args.pdf:
-            pdf_path = export_pdf(rows, account, args.stamp, args.pdf_path)
+            pdf_out = args.pdf_path or str(PDF_OUTPUT_DIR / (stem + ".pdf"))
+            pdf_path = export_pdf(rows, account, args.stamp, pdf_out)
 
         links = []
         if image_path:

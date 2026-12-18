@@ -146,9 +146,9 @@ python .workbuddy/skills/abacus-approval-query/scripts/query_approval_counts.py 
 
 ## 3.1 输出文件
 
-默认输出到 `output/approval_counts_<账号>.png`；加 `--pdf` 时额外生成 `output/approval_counts_<账号>.pdf`。可用 `--image-path`、`--pdf-path`、`--stamp` 覆盖路径。
+默认输出到 `output/<账号>_<政策数量合计>.png`；加 `--pdf` 时额外生成 `output/<账号>_<政策数量合计>.pdf`。其中合计 = 价格政策 + 专项政策，例如账号 90095366 的政策合计为 1344，文件名为 `90095366_1344.png`。可用 `--image-path`、`--pdf-path`、`--stamp` 覆盖路径。
 
-图片和 PDF 由系统自带的 Edge/Chrome 无头模式生成，无需第三方依赖。若自动检测不到浏览器，可通过 `ABACUS_BROWSER` 指定浏览器可执行文件路径。样式为浅灰背景卡片、表头底色、斑马纹行、右对齐数字，印章盖在表格右上角且不遮挡表头；`0` 为红色、`>90` 为绿色。
+图片和 PDF 由系统自带的 Edge/Chrome 无头模式生成，无需第三方依赖。若自动检测不到浏览器，可通过 `ABACUS_BROWSER` 指定浏览器可执行文件路径。图片为纯白背景、无淡蓝外框/阴影/圆角，内容贴合截图；表头带底色、斑马纹行、右对齐数字，印章盖在表格右上角且不遮挡表头；`0` 为红色、`>90` 为绿色。
 
 ## 4. 常见错误
 

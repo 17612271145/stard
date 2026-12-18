@@ -1,13 +1,13 @@
 ---
 name: abacus-approval-query
-description: Query Abacus approval counts with a user-provided refreshToken and show results as a Markdown table. Use for 查询审批数量、政策数量、我的审批，或点名 myAppproval / approvalCountListApp。
+description: Query Abacus approval counts with a user-provided refreshToken and show results as a Markdown table. Use for 查询审批数量、政策数量、我的审批、我的政策、政策审批统计，或点名 myAppproval / approvalCountListApp。
 ---
 
 # Abacus 审批数量查询
 
 ## 何时使用
 
-用户查询 Abacus 审批/政策数量，或点名 `myAppproval`、`approvalCountListApp`。
+用户查询 Abacus 审批数量、政策数量、我的审批、我的政策、政策审批统计，或点名 `myAppproval`、`approvalCountListApp`。
 
 ## 关键规则
 
@@ -26,6 +26,7 @@ python .workbuddy/skills/abacus-approval-query/scripts/query_approval_counts.py 
 ## 输出（原样展示）
 
 - 表格上方是 `导出： [导出图片](...) [下载 PDF](...)`；只有加 `--pdf` 时才有 PDF 链接。
+- 导出文件默认命名为 `账号_政策数量合计.png` / `.pdf`，其中合计 = 价格政策 + 专项政策，例如 `90095366_1344.png`。可用 `--image-path` / `--pdf-path` 覆盖。
 - 表格只有 `statusNm`、`number` 两列，不要额外加列。
 - `0` 显示 `0 🔴`，`>90` 显示 `95 🟢`（圆点在数字后）；导出图片/PDF 中数字是真实红/绿色，带右上角盖章。
 
