@@ -151,7 +151,7 @@ $env:ABACUS_TOKEN_FIELD = "refresh_token"
 - `size` 默认 10，用户可指定条数。
 - 响应：`data.records` 为政策列表，`data.total` 为总数。列表字段包括 `policyCd`、`policyNm`、`statusNm`、`siteNm`、`applyTime`、`auditNmNow`。
 
-汇总表格的 `statusNm` 一律是纯文本，number 列只显示数字和颜色圆点；两列都不能是链接。特别注意：WorkBuddy 会把 `[文字](#锚点)` 当成相对文件路径，点击时报「Windows 找不到文件 index.html」，因此严禁使用页内锚点链接。汇总表格下方依次输出各状态的政策清单：每个状态是一个原生 `<details>` 折叠块，`<summary>` 写「状态名（共 N 条）」，点击就地展开/收起，不产生跳转。政策明细表以原始 HTML 输出：外层 `div` 使用 `overflow-x:auto`，表头及数据单元格使用 `white-space:nowrap`，实现表头不换行、宽表可横向滚动。价格政策/专项政策使用 `approvalType=11/12` 且 `status=2`；其他状态使用该行 `statusCd`，`approvalType` 传空字符串。
+汇总表格的 `statusNm` 一律是纯文本，number 列只显示数字和颜色圆点；两列都不能是链接。特别注意：WorkBuddy 会把 `[文字](#锚点)` 当成相对文件路径，点击时报「Windows 找不到文件 index.html」，因此严禁使用页内锚点链接。本技能不输出政策清单明细；`approvalWholeList` 相关查询已拆分到独立技能 `abacus-policy-list`（表头不换行、可横向滚动的明细表在那里实现）。
 
 ## 3. 脚本用法
 

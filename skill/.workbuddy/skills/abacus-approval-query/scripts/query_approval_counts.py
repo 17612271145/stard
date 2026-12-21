@@ -466,14 +466,14 @@ def main():
         help="颜色标记模式：both=HTML颜色+彩色圆点(默认)，emoji=仅圆点，html=仅HTML颜色，none=无标记",
     )
     parser.add_argument("--json", action="store_true", help="输出原始 JSON，不生成图片")
-    parser.add_argument("--policy-list", action="store_true", help="查询政策列表 approvalWholeList，而非审批统计")
+    parser.add_argument("--policy-list", action="store_true", help="已迁移到独立技能 abacus-policy-list（本参数仅提示）")
     parser.add_argument("--status", default="2", help="政策列表状态，默认 2")
     parser.add_argument("--approval-type", default="11", help="政策类型，默认 11")
     parser.add_argument("--start", default=None, help="开始日期 YYYY-MM-DD，默认近 3 个月")
     parser.add_argument("--end", default=None, help="结束日期 YYYY-MM-DD，默认今天")
     parser.add_argument("--size", default="10", help="列表条数，默认 10")
     parser.add_argument("--search-key", default="", help="政策列表搜索关键字")
-    parser.add_argument("--no-policy-link", action="store_true", help="政策数字不生成可点击列表链接")
+    parser.add_argument("--no-policy-link", action="store_true", help="兼容旧参数：政策清单已拆分到 abacus-policy-list，本参数无实际作用")
     parser.add_argument("--text", action="store_true", help="兼容旧参数：默认已输出 Markdown 表格")
     parser.add_argument("--no-image", action="store_true", help="不生成图片，导出列将不可用")
     parser.add_argument("--image", action="store_true", help="兼容旧参数：默认已生成图片，无需指定")
@@ -498,20 +498,11 @@ def main():
         token = fetch_token(refresh_token, args.token_field)
 
         if args.policy_list:
-            data = fetch_policy_list(
-                token, account, args.status, args.approval_type,
-                start_dt, end_dt, args.size, args.search_key,
+            sys.stderr.write(
+                "政策列表查询已拆分到独立技能 abacus-policy-list，"
+                "请用 scripts/query_policy_list.py --status <状态名> 查询。\n"
             )
-            if args.json:
-                print(json.dumps(data, ensure_ascii=False, indent=2))
-                return
-            payload = data.get("data") if isinstance(data, dict) else None
-            records = payload.get("records", []) if isinstance(payload, dict) else []
-            total = payload.get("total", len(records)) if isinstance(payload, dict) else len(records)
-            print("共 {} 条".format(total))
-            print()
-            print(render_policy_table(records))
-            return
+            sys.exit(3)
 
         result = fetch_approval_counts(token)
         if args.json:
@@ -550,48 +541,13 @@ def main():
             print("导出：" + " ".join(links))
             print()
 
-        display_rows = []
-        policy_sections = []
-        for row in rows:
-            display_row = (
-                {key: value for key, value in row.items() if key != "statusCd"}
-                if isinstance(row, dict) else {"value": row}
-            )
-            if not args.no_policy_link and isinstance(row, dict):
-                status_cd = stringify(row.get("statusCd"))
-                is_policy = row.get("statusNm") in ("价格政策", "专项政策")
-                approval_type = status_cd if is_policy else ""
-                list_status = args.status if is_policy else status_cd
-                data = fetch_policy_list(
-                    token, account, list_status, approval_type,
-                    start_dt, end_dt, args.size, args.search_key,
-                )
-                payload = data.get("data") if isinstance(data, dict) else None
-                records = payload.get("records", []) if isinstance(payload, dict) else []
-                total = payload.get("total", len(records)) if isinstance(payload, dict) else len(records)
-                suffix = approval_type or "all"
-                html_out = PDF_OUTPUT_DIR / "policy_list_{}_{}_{}.html".format(
-                    account, list_status, suffix
-                )
-                export_policy_html(records, html_out, account, approval_type, start_dt, end_dt, total)
-                status_name = stringify(row.get("statusNm"))
-                section = [
-                    '<details style="margin:8px 0;">',
-                    '<summary style="cursor:pointer;font-weight:600;padding:4px 0;">{}（共 {} 条）</summary>'.format(
-                        html.escape(status_name), total
-                    ),
-                    render_policy_table(records),
-                    "</details>",
-                    "",
-                ]
-                policy_sections.append("\n".join(section))
-                # 汇总表格状态名保持纯文本：WorkBuddy 会把 #锚点 链接当文件路径打开而报错。
-            display_rows.append(display_row)
+        display_rows = [
+            ({key: value for key, value in row.items() if key != "statusCd"}
+             if isinstance(row, dict) else {"value": row})
+            for row in rows
+        ]
 
         print(render_markdown_table(display_rows, args.color_mode))
-        if policy_sections:
-            print()
-            print("\n".join(policy_sections))
         if image_path:
             print("IMAGE: {}".format(image_path))
         if pdf_path:
