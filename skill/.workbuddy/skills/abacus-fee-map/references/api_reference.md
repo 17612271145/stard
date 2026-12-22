@@ -52,14 +52,19 @@
 ## 3. 脚本用法
 
 ```bash
-# 查询政策费用项映射
-python .workbuddy/skills/abacus-fee-map/scripts/query_fee_map.py JG25-0102-014
+# 查询政策费用项映射（必须提供工号鉴权）
+python .workbuddy/skills/abacus-fee-map/scripts/query_fee_map.py JG25-0102-014 --refresh-token "@工号"
+
+# 用户只给工号数字也可以（自动补 @）
+python .workbuddy/skills/abacus-fee-map/scripts/query_fee_map.py JG25-0102-014 --refresh-token 90000720
 
 # 原始 JSON
-python .workbuddy/skills/abacus-fee-map/scripts/query_fee_map.py JG25-0102-014 --json
+python .workbuddy/skills/abacus-fee-map/scripts/query_fee_map.py JG25-0102-014 --refresh-token "@工号" --json
 ```
 
-输出按 Markdown 表格展示：6 列（费用项编码、费用项名称、数据接口、是否展示、费用编码、费用备注），**只列出 `display=1` 的费用项**（接口返回的 `display=0` 项不展示），**不显示批次（batch）列**。表头用 `<nobr>` 包裹防换行，宽表横向滚动由渲染器提供。用 Markdown 表格语法，不用完整 HTML `<table>`（WorkBuddy 会剥离标签导致内容挤成一坨）。
+未提供 `--refresh-token` 时脚本输出 `NEED_AUTH` 并以退出码 3 退出，须先向用户索取工号再带 `--refresh-token @工号` 重跑，不得擅自用固定账号查询。
+
+输出按 HTML 表格展示：6 列（费用项编码、费用项名称、数据接口、是否展示、费用编码、费用备注），**只列出 `display=1` 的费用项**（接口返回的 `display=0` 项不展示），**不显示批次（batch）列**。表格用 `<div style="overflow-x:auto;max-width:100%">` 包裹 `<table style="border-collapse:collapse;white-space:nowrap">`，表头与单元格均 `white-space:nowrap`：内容不换行，宽表超出容器时显示横向滚动条。此前的 Markdown + `<nobr>` 方案无效（WorkBuddy 渲染器剥离 `<nobr>`，导致编码/URL 折行且无滚动条），已弃用。脚本 `render()` 已按 HTML 方案实现，直接原样输出其 HTML。
 
 触发条件：用户必须明确要求“查询 XX 编码的政策信息/费用项/费用映射/费用配置”，仅发一个裸编码不触发本技能。
 

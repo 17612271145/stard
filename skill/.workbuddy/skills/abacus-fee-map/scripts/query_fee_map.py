@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""按政策编码查询 Abacus 政策费用项映射，按 Markdown 表格输出。"""
+"""按政策编码查询 Abacus 政策费用项映射，按 HTML 表格输出（内容不换行、宽表横向滚动）。"""
 
 import argparse
+import html
 import json
 import os
 import re
@@ -111,7 +112,7 @@ def display_label(value):
 
 
 def render(records, policy_cd):
-    """按 Markdown 表格展示费用项映射，只列出 display=1 的项。"""
+    """按 HTML 表格展示费用项映射：内容不换行、宽表横向滚动；只列出 display=1 的项。"""
     shown = [rec for rec in records if isinstance(rec, dict) and rec.get("display") == 1]
     if not shown:
         return "_未查询到展示中的费用项（display=1）_"
@@ -125,49 +126,87 @@ def render(records, policy_cd):
         ("feeRemark", "费用备注"),
     )
 
-    def cell(key, value):
+    def cell_text(key, value):
         text = display_label(value) if key == "display" else fmt(value)
-        # Markdown 表格需转义竖线与换行
-        return text.replace("|", "\\|").replace("\r", " ").replace("\n", " ") or "—"
+        return text.replace("\r", " ").replace("\n", " ") or "—"
 
-    # Markdown 单列对齐标记同时作用于表头和单元格：数据接口列左对齐（长 URL），其余列居中。
-    def align(key):
-        return ":---" if key == "feeDataUrl" else ":---:"
-
-    lines = [
-        "| " + " | ".join("<nobr>{}</nobr>".format(label) for _key, label in columns) + " |",
-        "| " + " | ".join(align(key) for key, _label in columns) + " |",
-    ]
+    head = "".join(
+        '<th style="white-space:nowrap;padding:6px 10px;border:1px solid #888;'
+        'text-align:left;">{}</th>'.format(html.escape(label))
+        for _key, label in columns
+    )
+    body_rows = []
     for rec in shown:
-        lines.append(
-            "| " + " | ".join(cell(key, rec.get(key)) for key, _label in columns) + " |"
+        cells = "".join(
+            '<td style="white-space:nowrap;padding:6px 10px;border:1px solid #888;">{}</td>'.format(
+                html.escape(cell_text(key, rec.get(key)))
+            )
+            for key, _label in columns
         )
+        body_rows.append("<tr>{}</tr>".format(cells))
+    table = (
+        '<div style="overflow-x:auto;max-width:100%;margin:6px 0;">'
+        '<table style="border-collapse:collapse;white-space:nowrap;font-size:13px;">'
+        '<thead><tr>{}</tr></thead><tbody>{}</tbody></table></div>'
+    ).format(head, "".join(body_rows))
     header = "政策编码：{}　展示中的费用项（display=1）：{} 条".format(policy_cd, len(shown))
-    return header + "\n\n" + "\n".join(lines)
+    return header + "\n\n" + table
+
+
+def _read_line(prompt_text, eof_message, eof_exit_code):
+    """从终端读取一行；stdin 不可用（非交互/EOF）时按原逻辑报错退出，避免死循环。"""
+    try:
+        return input(prompt_text).strip()
+    except EOFError:
+        sys.stderr.write(eof_message)
+        sys.exit(eof_exit_code)
+
+
+def prompt_policy_cd():
+    """未从参数拿到政策编码时，在窗口提示用户输入，直到拿到合法编码。"""
+    eof_message = (
+        "ERROR: 未提供政策编码且无法从终端读取输入，"
+        "请在命令里给出编码（形如 JG26-1103-007）。\n"
+    )
+    while True:
+        value = _read_line("请输入政策编码（形如 JG26-1103-007）：", eof_message, 2)
+        match = POLICY_CD_RE.search(value.upper())
+        if match:
+            return match
+        if value:
+            sys.stderr.write("政策编码格式不正确，请形如 JG26-1103-007 重新输入。\n")
+
+
+def prompt_refresh_token():
+    """未提供工号时，在窗口提示用户输入，直到拿到非空工号。"""
+    eof_message = (
+        "NEED_AUTH: 未提供工号且无法从终端读取输入，"
+        "请在命令里给出 --refresh-token @工号。\n"
+    )
+    while True:
+        value = _read_line("请输入工号（如 90000720）：", eof_message, 3)
+        if value:
+            return value
 
 
 def main():
     parser = argparse.ArgumentParser(description="查询政策费用项映射")
-    parser.add_argument("policy_cd", nargs="?", default=None, help="政策编码，如 JG25-0102-014")
-    parser.add_argument("--refresh-token", default=REFRESH_TOKEN, help="鉴权 refreshToken（常见格式 @工号）。未提供时脚本会提示用户索取工号；可用 ABACUS_REFRESH_TOKEN 环境变量")
+    parser.add_argument("policy_cd", nargs="?", default=None, help="政策编码，如 JG25-0102-014；未提供时在窗口提示输入")
+    parser.add_argument("--refresh-token", default=REFRESH_TOKEN, help="鉴权 refreshToken（常见格式 @工号）。未提供时在窗口提示输入；可用 ABACUS_REFRESH_TOKEN 环境变量")
     parser.add_argument("--json", action="store_true", help="输出原始 JSON")
     args = parser.parse_args()
 
     raw = args.policy_cd or ""
     match = POLICY_CD_RE.search(raw.upper())
     if not match:
-        sys.stderr.write("ERROR: 未识别到政策编码（形如 JG25-0102-014）。\n")
-        sys.exit(2)
+        # 未提供/未识别到政策编码：在窗口提示用户输入后继续。
+        match = prompt_policy_cd()
     policy_cd = match.group(0)
 
-    # 未鉴权：必须由用户提供工号（refreshToken），否则提示后退出，不擅自用固定账号查询。
+    # 未提供工号：在窗口提示用户输入后继续，不擅自用固定账号查询。
     refresh_token = (args.refresh_token or "").strip()
     if not refresh_token:
-        sys.stderr.write(
-            "NEED_AUTH: 缺少用户鉴权信息，无法查询。请向用户索取工号（如 90000720），"
-            "拿到后用 --refresh-token @工号 重新执行。\n"
-        )
-        sys.exit(3)
+        refresh_token = prompt_refresh_token()
     if refresh_token.isdigit():  # 用户只给了工号，自动补 @ 前缀
         refresh_token = "@" + refresh_token
 
