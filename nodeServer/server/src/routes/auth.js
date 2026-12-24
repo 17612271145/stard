@@ -16,7 +16,7 @@ router.post(
       throw new AppError('请输入用户名和密码', 400, 400)
     }
 
-    const user = readUsers().find((item) => item.username === username.trim())
+    const user = (await readUsers()).find((item) => item.username === username.trim())
     if (!user || !(await bcrypt.compare(String(password), user.password))) {
       throw new AppError('用户名或密码错误', 401, 401)
     }
@@ -29,13 +29,50 @@ router.post(
   })
 )
 
+/** POST /api/auth/register 注册（注册成功后自动登录，角色固定为普通用户） */
+router.post(
+  '/register',
+  asyncHandler(async (req, res) => {
+    const { username, password, nickname } = req.body || {}
+    const name = String(username || '').trim()
+    const pwd = String(password || '')
+
+    if (!/^[a-zA-Z0-9_]{3,20}$/.test(name)) {
+      throw new AppError('用户名需为 3-20 位字母、数字或下划线', 400, 400)
+    }
+    if (pwd.length < 6) {
+      throw new AppError('密码长度不能少于 6 位', 400, 400)
+    }
+
+    const users = await readUsers()
+    if (users.some((item) => item.username === name)) {
+      throw new AppError('用户名已存在', 409, 409)
+    }
+
+    const user = {
+      id: String(Date.now()),
+      username: name,
+      password: bcrypt.hashSync(pwd, 10),
+      nickname: String(nickname || '').trim() || name,
+      role: 'user',
+      status: 'active',
+      createdAt: new Date().toISOString(),
+    }
+    users.push(user)
+    await writeUsers(users)
+
+    const tokens = generateTokenPair(user)
+    success(res, { ...tokens, user: toPublicUser(user) }, '注册成功')
+  })
+)
+
 /** POST /api/auth/refresh 刷新 accessToken */
 router.post(
   '/refresh',
   asyncHandler(async (req, res) => {
     const { refreshToken } = req.body || {}
     const payload = verifyToken(refreshToken, 'refresh')
-    const user = readUsers().find((item) => item.id === payload.sub)
+    const user = (await readUsers()).find((item) => item.id === payload.sub)
     if (!user || user.status !== 'active') {
       throw new AppError('用户不存在或已被禁用', 401, 401)
     }
@@ -62,7 +99,7 @@ router.put(
   authenticate,
   asyncHandler(async (req, res) => {
     const { nickname, oldPassword, newPassword } = req.body || {}
-    const users = readUsers()
+    const users = await readUsers()
     const index = users.findIndex((item) => item.id === req.user.id)
     if (index === -1) throw new AppError('用户不存在', 404, 404)
 
@@ -78,7 +115,7 @@ router.put(
       }
       users[index].password = bcrypt.hashSync(String(newPassword), 10)
     }
-    writeUsers(users)
+    await writeUsers(users)
     success(res, toPublicUser(users[index]), '资料更新成功')
   })
 )

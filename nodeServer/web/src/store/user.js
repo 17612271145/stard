@@ -8,13 +8,20 @@ export const useUserStore = defineStore('user', () => {
   const refreshToken = ref(getRefreshToken())
   const userInfo = ref(null)
 
-  async function login(credentials) {
-    const data = await authApi.login(credentials)
+  function applyAuth(data) {
     setTokens(data.accessToken, data.refreshToken)
     token.value = data.accessToken
     refreshToken.value = data.refreshToken
     userInfo.value = data.user
     return data.user
+  }
+
+  async function login(credentials) {
+    return applyAuth(await authApi.login(credentials))
+  }
+
+  async function register(credentials) {
+    return applyAuth(await authApi.register(credentials))
   }
 
   async function loadUserInfo() {
@@ -36,5 +43,5 @@ export const useUserStore = defineStore('user', () => {
     }
   }
 
-  return { token, refreshToken, userInfo, login, loadUserInfo, logout }
+  return { token, refreshToken, userInfo, login, register, loadUserInfo, logout }
 })

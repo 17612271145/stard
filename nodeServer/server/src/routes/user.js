@@ -10,9 +10,11 @@ const router = Router()
 router.use(authenticate, requireRole('admin'))
 
 /** GET /api/users 用户列表 */
-router.get('/', (req, res) => {
+router.get(
+  '/',
+  asyncHandler(async (req, res) => {
   const { keyword, page = 1, pageSize = 10 } = req.query
-  let list = readUsers().map(toPublicUser)
+  let list = (await readUsers()).map(toPublicUser)
   if (keyword) {
     const kw = String(keyword).toLowerCase()
     list = list.filter(
@@ -25,7 +27,8 @@ router.get('/', (req, res) => {
   const p = Math.max(1, Number(page) || 1)
   const size = Math.max(1, Number(pageSize) || 10)
   success(res, { list: list.slice((p - 1) * size, p * size), total, page: p, pageSize: size })
-})
+  })
+)
 
 /** POST /api/users 新增用户 */
 router.post(
@@ -41,7 +44,7 @@ router.post(
     if (!['admin', 'user'].includes(role)) {
       throw new AppError('角色不合法', 400, 400)
     }
-    const users = readUsers()
+    const users = await readUsers()
     if (users.some((item) => item.username === String(username).trim())) {
       throw new AppError('用户名已存在', 409, 409)
     }
@@ -55,44 +58,50 @@ router.post(
       createdAt: new Date().toISOString(),
     }
     users.push(user)
-    writeUsers(users)
+    await writeUsers(users)
     success(res, toPublicUser(user), '创建成功')
   })
 )
 
 /** PUT /api/users/:id 更新用户角色/状态 */
-router.put('/:id', (req, res, next) => {
-  const { role, status, nickname } = req.body || {}
-  const users = readUsers()
-  const index = users.findIndex((item) => item.id === req.params.id)
-  if (index === -1) return next(new AppError('用户不存在', 404, 404))
-  if (users[index].id === req.user.id && (status === 'disabled' || (role && role !== 'admin'))) {
-    return next(new AppError('不能禁用或降级当前登录账号', 400, 400))
-  }
-  if (role !== undefined) {
-    if (!['admin', 'user'].includes(role)) return next(new AppError('角色不合法', 400, 400))
-    users[index].role = role
-  }
-  if (status !== undefined) {
-    if (!['active', 'disabled'].includes(status)) return next(new AppError('状态不合法', 400, 400))
-    users[index].status = status
-  }
-  if (nickname !== undefined) users[index].nickname = String(nickname).trim()
-  writeUsers(users)
-  success(res, toPublicUser(users[index]), '更新成功')
-})
+router.put(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const { role, status, nickname } = req.body || {}
+    const users = await readUsers()
+    const index = users.findIndex((item) => item.id === req.params.id)
+    if (index === -1) throw new AppError('用户不存在', 404, 404)
+    if (users[index].id === req.user.id && (status === 'disabled' || (role && role !== 'admin'))) {
+      throw new AppError('不能禁用或降级当前登录账号', 400, 400)
+    }
+    if (role !== undefined) {
+      if (!['admin', 'user'].includes(role)) throw new AppError('角色不合法', 400, 400)
+      users[index].role = role
+    }
+    if (status !== undefined) {
+      if (!['active', 'disabled'].includes(status)) throw new AppError('状态不合法', 400, 400)
+      users[index].status = status
+    }
+    if (nickname !== undefined) users[index].nickname = String(nickname).trim()
+    await writeUsers(users)
+    success(res, toPublicUser(users[index]), '更新成功')
+  })
+)
 
 /** DELETE /api/users/:id 删除用户 */
-router.delete('/:id', (req, res, next) => {
-  if (req.params.id === req.user.id) {
-    return next(new AppError('不能删除当前登录账号', 400, 400))
-  }
-  const users = readUsers()
-  const index = users.findIndex((item) => item.id === req.params.id)
-  if (index === -1) return next(new AppError('用户不存在', 404, 404))
-  const [removed] = users.splice(index, 1)
-  writeUsers(users)
-  success(res, toPublicUser(removed), '删除成功')
-})
+router.delete(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    if (req.params.id === req.user.id) {
+      throw new AppError('不能删除当前登录账号', 400, 400)
+    }
+    const users = await readUsers()
+    const index = users.findIndex((item) => item.id === req.params.id)
+    if (index === -1) throw new AppError('用户不存在', 404, 404)
+    const [removed] = users.splice(index, 1)
+    await writeUsers(users)
+    success(res, toPublicUser(removed), '删除成功')
+  })
+)
 
 export default router

@@ -16,5 +16,23 @@
     "role": "user",
     "status": "active",
     "createdAt": "2026-12-22T09:03:43.431Z"
+  },
+  {
+    "id": "1797931545527",
+    "username": "test_user_01",
+    "password": "$2a$10$GrCwd5V/Zov/XoG37F5vzeY7t9F.IrwnISmJO.GsmNEzBV/f1XBPy",
+    "nickname": "测试用户",
+    "role": "user",
+    "status": "active",
+    "createdAt": "2026-12-22T09:25:45.612Z"
+  },
+  {
+    "id": "1797931587411",
+    "username": "verify_user",
+    "password": "$2a$10$4s.i4QF5qjVSfAs5bILPCeBelQsGYOZP4DrquSw2F7OsMWFENUFPa",
+    "nickname": "verify_user",
+    "role": "user",
+    "status": "active",
+    "createdAt": "2026-12-22T09:26:27.528Z"
   }
 ]

@@ -26,6 +26,8 @@
         </el-button>
       </el-form>
 
+      <div class="footer">还没有账号？<router-link to="/register">立即注册</router-link></div>
+
       <el-alert
         class="tip"
         type="info"
@@ -107,6 +109,15 @@ async function handleLogin() {
 .submit-btn {
   width: 100%;
   margin-top: 8px;
+}
+.footer {
+  margin-top: 16px;
+  text-align: center;
+  font-size: 13px;
+  color: #606266;
+}
+.footer a {
+  color: #409eff;
 }
 .tip {
   margin-top: 20px;

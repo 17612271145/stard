@@ -3,13 +3,13 @@ import { verifyToken } from '../utils/token.js'
 import { readUsers } from '../utils/store.js'
 
 /** 校验 Bearer accessToken，并加载当前用户 */
-export function authenticate(req, _res, next) {
+export async function authenticate(req, _res, next) {
   try {
     const header = req.headers.authorization || ''
     const token = header.startsWith('Bearer ') ? header.slice(7).trim() : ''
     const payload = verifyToken(token, 'access')
 
-    const user = readUsers().find((item) => item.id === payload.sub)
+    const user = (await readUsers()).find((item) => item.id === payload.sub)
     if (!user) {
       throw new AppError('用户不存在', 401, 401)
     }

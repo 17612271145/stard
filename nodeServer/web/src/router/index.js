@@ -10,6 +10,12 @@ const routes = [
     meta: { title: '登录', public: true },
   },
   {
+    path: '/register',
+    name: 'Register',
+    component: () => import('@/views/register/index.vue'),
+    meta: { title: '注册', public: true },
+  },
+  {
     path: '/',
     component: () => import('@/layout/index.vue'),
     redirect: '/dashboard',
@@ -52,7 +58,9 @@ router.beforeEach(async (to) => {
   const hasToken = Boolean(getAccessToken())
 
   if (to.meta.public) {
-    if (to.path === '/login' && hasToken) return { path: '/dashboard' }
+    if ((to.path === '/login' || to.path === '/register') && hasToken) {
+      return { path: '/dashboard' }
+    }
     return true
   }
 
